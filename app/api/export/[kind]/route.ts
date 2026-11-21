@@ -55,6 +55,41 @@ export async function GET(
         `bb-dental-data-${today()}.json`,
       );
     }
+    if (kind === "tariff") {
+      const services = await db.service.findMany({
+        orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+      });
+      const book = new ExcelJS.Workbook();
+      book.creator = user.name;
+      book.created = new Date();
+      const sheet = book.addWorksheet("Үнийн тариф");
+      sheet.columns = [
+        { header: "ID", key: "id", width: 38 },
+        { header: "Ангилал", key: "category", width: 22 },
+        { header: "Үйлчилгээний нэр", key: "name", width: 40 },
+        { header: "Үнэ (₮)", key: "price", width: 16 },
+        { header: "Хугацаа (мин)", key: "duration", width: 16 },
+        { header: "Идэвхтэй эсэх", key: "active", width: 14 },
+      ];
+      sheet.getRow(1).font = { bold: true };
+      services.forEach((s) => {
+        sheet.addRow({
+          id: s.id,
+          category: s.category,
+          name: s.name,
+          price: s.price,
+          duration: s.duration,
+          active: s.active ? "Тийм" : "Үгүй",
+        });
+      });
+      const buffer = await book.xlsx.writeBuffer();
+      await audit(user, "TARIFF_EXPORTED", "service", "all");
+      return download(
+        new Uint8Array(buffer),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        `bb-dental-tariff-${today()}.xlsx`,
+      );
+    }
     if (kind === "patient") {
       const id = q.get("id");
       if (!id) throw new ApiError(400, "Өвчтөн сонгоно уу.");

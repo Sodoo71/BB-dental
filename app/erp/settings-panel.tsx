@@ -17,6 +17,9 @@ import {
   CheckCircle2,
   KeyRound,
   CreditCard,
+  Download,
+  Upload,
+  FileSpreadsheet,
 } from "lucide-react";
 import ImageUpload from "../components/image-upload";
 import PasswordInput from "../components/password-input";
@@ -141,6 +144,7 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
           ["branding", "Лого ба тайлан", ImageIcon],
           ["telegram", "Telegram", Send],
           ["payments", "Төлбөрийн хэлбэр", CreditCard],
+          ["tariff", "Үнийн тариф (Excel)", FileSpreadsheet],
           ["system", "Систем ба бүртгэл", ShieldCheck],
         ].map(([key, label, Icon]) => {
           const I = Icon as typeof Globe;
@@ -174,6 +178,8 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
         <PaymentMethodSettings />
       ) : tab === "telegram" ? (
         <TelegramPanel onMessage={setMessage} />
+      ) : tab === "tariff" ? (
+        <TariffPanel onMessage={setMessage} />
       ) : tab === "system" ? (
         <SystemPanel />
       ) : (
@@ -568,6 +574,111 @@ function TelegramEditor({
           Webhook холбоход APP_URL нийтэд нээлттэй HTTPS хаягтай байна. Салгах
           үед хүлээгдэж буй хүсэлтүүд устахгүй.
         </p>
+      </section>
+    </div>
+  );
+}
+
+function TariffPanel({ onMessage }: { onMessage: (msg: string) => void }) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const handleFile = async (file: File) => {
+    setUploading(true);
+    setError("");
+    setSuccess("");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/erp/tariff/import", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Импортлоход алдаа гарлаа.");
+      setSuccess(data.message || `${data.count} үйлчилгээний тариф шинэчлэгдлээ.`);
+      onMessage(data.message || "Тариф амжилттай шинэчлэгдлээ.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="tariff-settings-panel">
+      <section className="settings-section">
+        <div className="settings-section-heading">
+          <span>
+            <FileSpreadsheet size={22} />
+          </span>
+          <div>
+            <h2>Үйлчилгээ ба үнийн тарифын удирдлага (79 үйлчилгээ)</h2>
+            <p>
+              Эмнэлгийн бүх үйлчилгээний тарифыг Excel (.xlsx) файлаар татан авч, нэг дор үнэ,
+              хугацаа, ангиллыг шинэчлэн буцаан импортлох боломжтой.
+            </p>
+          </div>
+        </div>
+
+        {error && <div className="erp-alert" role="alert">{error}</div>}
+        {success && <div className="erp-toast" role="status">✓ {success}</div>}
+
+        <div className="tariff-actions-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px", marginTop: "16px" }}>
+          <div className="tariff-card" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "20px" }}>
+            <h3 style={{ fontSize: "15px", fontWeight: 700, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Download size={18} color="#0d9488" /> 1. Тариф татаж авах
+            </h3>
+            <p style={{ fontSize: "13px", color: "#64748b", marginBottom: "16px" }}>
+              Одоогийн бүртгэлтэй 79 үйлчилгээний жагсаалтыг Excel загвар форматаар татаж авна.
+            </p>
+            <a
+              href="/api/export/tariff"
+              className="erp-primary"
+              download
+              style={{ display: "inline-flex", alignItems: "center", gap: "8px", textDecoration: "none" }}
+            >
+              <Download size={16} /> Тариф татах (.xlsx)
+            </a>
+          </div>
+
+          <div className="tariff-card" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "12px", padding: "20px" }}>
+            <h3 style={{ fontSize: "15px", fontWeight: 700, marginBottom: "8px", display: "flex", alignItems: "center", gap: "8px" }}>
+              <Upload size={18} color="#0d9488" /> 2. Шинэчилсэн тариф оруулах
+            </h3>
+            <p style={{ fontSize: "13px", color: "#64748b", marginBottom: "16px" }}>
+              Өөрчилсөн Excel (.xlsx) файлаа сонгож шууд систем дэх үнэ, хугацааг шинэчилнэ үү.
+            </p>
+            <label
+              className="erp-primary"
+              style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: uploading ? "not-allowed" : "pointer" }}
+            >
+              <Upload size={16} /> {uploading ? "Импортолж байна..." : "Excel файл сонгох (.xlsx)"}
+              <input
+                type="file"
+                accept=".xlsx"
+                disabled={uploading}
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFile(file);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="bom-info-card" style={{ background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: "12px", padding: "16px", marginTop: "20px" }}>
+          <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0f766e", marginBottom: "6px" }}>
+            ℹ️ BOM (Bill of Materials) материалын авто-зарцуулалт идэвхтэй
+          </h4>
+          <p style={{ fontSize: "12px", color: "#134e4a", lineHeight: 1.5 }}>
+            Эмч эмчилгээ хадгалах үед тухайн үйлчилгээний төрлөөс хамааран агуулахаас орц материалууд (композит, бонд,
+            гуттаперч, анестези, марль, паст гэх мэт) автоматаар хасагдаж тооцогдоно.
+          </p>
+        </div>
       </section>
     </div>
   );

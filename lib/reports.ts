@@ -115,6 +115,31 @@ export async function reportData(params: URLSearchParams) {
       .filter((p) => p.appointment?.serviceId === service.id)
       .reduce((sum, p) => sum + p.amount, 0),
   }));
+  const cashSessions = await db.cashSession.findMany({
+    orderBy: { openedAt: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      receptionistId: true,
+      openingCash: true,
+      actualCash: true,
+      expectedCash: true,
+      discrepancy: true,
+      explanation: true,
+      openedAt: true,
+      closedAt: true,
+    },
+  });
+  const receptionists = await db.user.findMany({
+    where: { id: { in: cashSessions.map((s) => s.receptionistId) } },
+    select: { id: true, name: true },
+  });
+  const sessionList = cashSessions.map((s) => ({
+    ...s,
+    receptionistName:
+      receptionists.find((u) => u.id === s.receptionistId)?.name || "Ресепшн",
+  }));
+
   return {
     byService,
     serviceName: serviceId ? services[0]?.name : undefined,
@@ -133,5 +158,6 @@ export async function reportData(params: URLSearchParams) {
     ),
     payments,
     expenses,
+    cashSessions: sessionList,
   };
 }

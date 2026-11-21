@@ -41,6 +41,9 @@ import {
   Wallet,
 } from "lucide-react";
 import { roleNames, type Role } from "@/lib/domain";
+import { playIntercomChime } from "@/lib/sound";
+import type { IntercomSignal } from "../api/erp/intercom/route";
+import { CommandPalette } from "../components/command-palette";
 export type SessionUser = {
   id: string;
   name: string;
@@ -55,149 +58,108 @@ export function useUser() {
   if (!user) throw new Error("No staff session");
   return user;
 }
-const navigation = [
+
+// ================= RBAC 3-ROLE NAVIGATION =================
+// DOCTOR (5 items)
+const DOCTOR_NAVIGATION = [
   {
-    section: "ЕРӨНХИЙ",
+    section: "ЭМЧИЙН ХЭСЭГ",
     items: [
-      {
-        id: "profile",
-        label: "Миний профайл",
-        icon: UserRoundCog,
-        roles: ["ADMIN", "DOCTOR"],
-      },
-      {
-        id: "dashboard",
-        label: "Хяналтын самбар",
-        icon: LayoutDashboard,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-    ],
-  },
-  {
-    section: "ЭМНЭЛЭГ",
-    items: [
-      {
-        id: "calendar",
-        label: "Календарь",
-        icon: CalendarDays,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "appointments",
-        label: "Цаг захиалга",
-        icon: Clock3,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "patients",
-        label: "Өвчтөн",
-        icon: Users,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "treatments",
-        label: "Эмчилгээ",
-        icon: Stethoscope,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "services",
-        label: "Үйлчилгээ",
-        icon: ClipboardList,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "doctors",
-        label: "Эмч нар",
-        icon: UserRoundCog,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "schedules",
-        label: "Ажлын хуваарь",
-        icon: CalendarDays,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "leaves",
-        label: "Хуваарийн хүсэлт, чөлөө",
-        icon: Clock3,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-    ],
-  },
-  {
-    section: "САНХҮҮ БА БҮРТГЭЛ",
-    items: [
-      {
-        id: "payments",
-        label: "Касс, төлбөр",
-        icon: CreditCard,
-        roles: ["ADMIN", "RECEPTION"],
-      },
-      {
-        id: "expenses",
-        label: "Зардал",
-        icon: BadgeDollarSign,
-        roles: ["ADMIN"],
-      },
-      {
-        id: "inventory",
-        label: "Бараа материал",
-        icon: Package,
-        roles: ["ADMIN", "RECEPTION"],
-      },
-      {
-        id: "documents",
-        label: "Баримт, зөвшөөрөл",
-        icon: FileText,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "reports",
-        label: "Тайлан",
-        icon: ChartNoAxesCombined,
-        roles: ["ADMIN"],
-      },
-    ],
-  },
-  {
-    section: "УДИРДЛАГА",
-    items: [
-      {
-        id: "users",
-        label: "Ажилтан, эрх",
-        icon: UserRoundCog,
-        roles: ["ADMIN"],
-      },
-      { id: "settings", label: "Тохиргоо", icon: Settings2, roles: ["ADMIN"] },
-      {
-        id: "audit",
-        label: "Үйлдлийн түүх",
-        icon: ShieldCheck,
-        roles: ["ADMIN"],
-      },
+      { id: "dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
+      { id: "calendar", label: "Миний хуваарь", icon: CalendarDays },
+      { id: "patients", label: "Өвчтөний карт", icon: Users },
+      { id: "treatments", label: "Эмчилгээ", icon: Stethoscope },
+      { id: "schedules", label: "Ажлын хуваарь & Чөлөө", icon: Clock3 },
     ],
   },
 ];
-const receptionNavigation = [{ section: "ӨДӨР ТУТМЫН АЖИЛ", items: [
-  { id: "dashboard", label: "Нүүр хуудас", icon: LayoutDashboard, roles: ["RECEPTION"] },
-  { id: "patients", label: "Өвчтөн бүртгэл", icon: Users, roles: ["RECEPTION"] },
-  { id: "appointments", label: "Цаг авах", icon: CalendarDays, roles: ["RECEPTION"] },
-  { id: "visits", label: "Өнөөдрийн өвчтөнүүд", icon: ClipboardCheck, roles: ["RECEPTION"] },
-  { id: "queue", label: "Хүлээж буй өвчтөн", icon: ListOrdered, roles: ["RECEPTION"] },
-]}, { section: "ТӨЛБӨР БА МЭДЭЭЛЭЛ", items: [
-  { id: "payments", label: "Төлбөр авах", icon: CreditCard, roles: ["RECEPTION"] },
-  { id: "transactions", label: "Төлбөрийн түүх", icon: Receipt, roles: ["RECEPTION"] },
-  { id: "receivables", label: "Төлөгдөөгүй төлбөр", icon: Wallet, roles: ["RECEPTION"] },
-  { id: "notifications", label: "Мэдэгдлүүд", icon: Bell, roles: ["RECEPTION"] },
-  { id: "reports", label: "Миний тайлан", icon: ChartNoAxesCombined, roles: ["RECEPTION"] },
-]}];
-export function canVisitSection(role: Role, section: string) {
-  return (role === "RECEPTION" ? receptionNavigation : navigation)
-    .flatMap((group) => group.items)
-    .some((item) => item.id === section && item.roles.includes(role));
+
+// RECEPTION (5 items)
+const RECEPTION_NAVIGATION = [
+  {
+    section: "РЕСЕПШНИЙ ХЭСЭГ",
+    items: [
+      { id: "dashboard", label: "Нүүр хуудас", icon: LayoutDashboard },
+      { id: "appointments", label: "Цаг захиалга", icon: Clock3 },
+      { id: "queue", label: "Хүлээж буй дараалал", icon: ListOrdered },
+      { id: "patients", label: "Өвчтөн бүртгэл", icon: Users },
+      { id: "payments", label: "Касс & Төлбөр (Unified POS)", icon: CreditCard },
+    ],
+  },
+];
+
+// ADMIN (7 items)
+const ADMIN_NAVIGATION = [
+  {
+    section: "АДМИНЫ ХЭСЭГ",
+    items: [
+      { id: "dashboard", label: "Хяналтын самбар & Тайлан", icon: LayoutDashboard },
+      { id: "calendar", label: "Цаг товлол", icon: CalendarDays },
+      { id: "patients", label: "Өвчтөний нэгдсэн карт", icon: Users },
+      { id: "treatments", label: "Эмчилгээний хяналт", icon: Stethoscope },
+      { id: "finance", label: "Санхүү & Кассын хяналт", icon: Wallet },
+      { id: "inventory", label: "Бараа материал", icon: Package },
+      { id: "settings", label: "Системийн тохиргоо", icon: Settings2 },
+    ],
+  },
+];
+
+export function getRoleNavigation(role: Role) {
+  if (role === "DOCTOR") return DOCTOR_NAVIGATION;
+  if (role === "RECEPTION") return RECEPTION_NAVIGATION;
+  return ADMIN_NAVIGATION;
 }
+
+export function canVisitSection(role: Role, section: string) {
+  if (section === "profile") return true;
+  if (role === "DOCTOR") {
+    return [
+      "dashboard",
+      "calendar",
+      "patients",
+      "treatments",
+      "schedules",
+      "leaves",
+    ].includes(section);
+  }
+  if (role === "RECEPTION") {
+    return [
+      "dashboard",
+      "appointments",
+      "queue",
+      "patients",
+      "payments",
+      "visits",
+      "transactions",
+      "receivables",
+      "notifications",
+    ].includes(section);
+  }
+  if (role === "ADMIN") {
+    return [
+      "dashboard",
+      "calendar",
+      "patients",
+      "treatments",
+      "finance",
+      "inventory",
+      "settings",
+      "reports",
+      "expenses",
+      "users",
+      "services",
+      "doctors",
+      "audit",
+      "schedules",
+      "leaves",
+      "payments",
+      "appointments",
+      "queue",
+    ].includes(section);
+  }
+  return false;
+}
+
 const mobileQuery = "(max-width: 900px)";
 function subscribeMobile(callback: () => void) {
   const media = window.matchMedia(mobileQuery);
@@ -216,16 +178,67 @@ export function ErpShell({
   const active = pathname.split("/")[2] || "dashboard";
   const doctorWorkspace = user.role === "DOCTOR";
   const searchPatients = user.role !== "ADMIN";
-  const roleNavigation = user.role === "RECEPTION" ? receptionNavigation : navigation;
+  const roleNavigation = getRoleNavigation(user.role);
   const activeTitle = roleNavigation
     .flatMap((g) => g.items)
     .find((i) => i.id === active)?.label;
   useEffect(() => {
     document.title = `${activeTitle || "Ажлын орчин"} · BB Dental`;
   }, [activeTitle]);
+
+  // Smart Intercom Polling & Sound Chime
+  const [intercomAlert, setIntercomAlert] = useState<IntercomSignal | null>(null);
+  const lastSignalTimeRef = useRef(Date.now());
+
+  useEffect(() => {
+    let timer: number;
+    let aborted = false;
+
+    async function checkIntercom() {
+      try {
+        const res = await fetch("/api/erp/intercom", { cache: "no-store" });
+        if (!res.ok || aborted) return;
+        const json = (await res.json()) as { signals: IntercomSignal[] };
+        const fresh = (json.signals || []).filter(
+          (s) => s.timestamp > lastSignalTimeRef.current,
+        );
+
+        if (fresh.length > 0) {
+          const latest = fresh[0];
+          lastSignalTimeRef.current = latest.timestamp;
+          setIntercomAlert(latest);
+          playIntercomChime(latest.type === "PATIENT_ARRIVED" ? "arrival" : "call");
+          window.dispatchEvent(
+            new CustomEvent("bb-intercom-event", { detail: latest }),
+          );
+        }
+      } catch {
+        // Silent background polling
+      }
+    }
+
+    timer = window.setInterval(checkIntercom, 8000);
+    return () => {
+      aborted = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, []);
   const mobile = useSyncExternalStore(
     subscribeMobile,
     () => window.matchMedia(mobileQuery).matches,
@@ -325,9 +338,7 @@ export function ErpShell({
           </Link>
           <nav id="erp-navigation" aria-label="Ажлын цэс">
             {roleNavigation.map((group) => {
-              const items = group.items.filter((i) =>
-                i.roles.includes(user.role),
-              );
+              const items = group.items;
               return (
                 items.length > 0 && (
                   <div className="nav-group" key={group.section}>
@@ -405,22 +416,30 @@ export function ErpShell({
                 }
               </span>
             </div>
-            <form
+            <div
               className="erp-global-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                router.push(`/erp/${searchPatients ? "patients" : "services"}?q=${encodeURIComponent(search)}`);
+              role="button"
+              tabIndex={0}
+              onClick={() => setPaletteOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setPaletteOpen(true);
+                }
               }}
+              style={{ cursor: "pointer" }}
             >
               <Search size={18} />
               <input
-                aria-label={searchPatients ? "Өвчтөн хайх" : "Үйлчилгээ хайх"}
-                placeholder={searchPatients ? "Өвчтөн хайх…" : "Үйлчилгээ хайх…"}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Өвчтөн хайх (Cmd+K)"
+                placeholder="Өвчтөн хайх (Cmd+K)..."
+                readOnly
+                value=""
+                onClick={() => setPaletteOpen(true)}
+                style={{ cursor: "pointer" }}
               />
-              <kbd>↵</kbd>
-            </form>
+              <kbd>⌘K</kbd>
+            </div>
             <div className="erp-user">
               {user.role !== "RECEPTION" ? (
                 <Link
@@ -457,11 +476,32 @@ export function ErpShell({
               </button>
             </div>
           </header>
+          {intercomAlert && (
+            <div className={`erp-intercom-banner type-${intercomAlert.type.toLowerCase()}`} role="alert">
+              <span className="intercom-badge">
+                <Bell size={15} /> ДОХИО
+              </span>
+              <span className="intercom-msg">{intercomAlert.message}</span>
+              <button
+                type="button"
+                className="intercom-close-btn"
+                onClick={() => setIntercomAlert(null)}
+                aria-label="Хаах"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
           <main id="erp-main-content" className="erp-content" tabIndex={-1}>
             {children}
           </main>
         </div>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        role={user.role}
+      />
     </UserContext.Provider>
   );
 }

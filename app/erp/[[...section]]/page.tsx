@@ -26,6 +26,7 @@ export default async function Page({
       "schedules",
       "leaves",
       "payments",
+      "finance",
       "expenses",
       "inventory",
       "documents",

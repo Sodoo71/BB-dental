@@ -70,6 +70,8 @@ export type Invoice = {
 type Transaction = Entity & {
   invoiceId?: string;
   invoice?: { number: string };
+  patientId?: string;
+  patient?: { id?: string; name?: string; phone?: string };
   reference: string;
   methodName?: string;
   createdById: string;
@@ -242,6 +244,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
   const [patientId, setPatientId] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
+  const [posTab, setPosTab] = useState<
+    "checkout" | "history" | "receivables" | "shift"
+  >("checkout");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
@@ -261,7 +266,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
   };
   const options = useResource<Options>("/api/erp/options");
   const paymentOptions = useResource<{ items: PaymentOption[] }>(
-    module === "transactions" ? "/api/reception/transaction-methods" : null,
+    module === "transactions" || (module === "payments" && posTab === "history")
+      ? "/api/reception/transaction-methods"
+      : null,
   );
   const query = new URLSearchParams({
     date: module === "visits" ? today() : date,
@@ -327,11 +334,16 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
     balance: number;
     patientBalances: Record<string, number>;
   }>(
-    module === "receivables" ? `/api/reception/${resource}?${query}` : null,
+    module === "receivables" ||
+      (module === "payments" && posTab === "receivables")
+      ? `/api/reception/receivables?${query}`
+      : null,
     version,
   );
   const transactions = useResource<{ items: Transaction[]; total: number }>(
-    module === "transactions" ? `/api/reception/transactions?${query}` : null,
+    module === "transactions" || (module === "payments" && posTab === "history")
+      ? `/api/reception/transactions?${query}`
+      : null,
     version,
   );
   const sessions = useResource<{ items: Session[] }>(
@@ -435,6 +447,40 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   {a.date === today() &&
                     ["PENDING", "CONFIRMED", "ARRIVED"].includes(
                       a.status || "",
+                    ) && (
+                      <button
+                        type="button"
+                        className="btn-notify-doctor-arrived"
+                        disabled={busy}
+                        onClick={async () => {
+                          try {
+                            await api("/api/erp/intercom", "POST", {
+                              type: "PATIENT_ARRIVED",
+                              doctorId: a.doctorId,
+                              doctorName: a.doctor?.name,
+                              patientId: a.patientId,
+                              patientName: a.patient?.name,
+                            });
+                            setSuccess(`Эмч рүү "Өвчтөн ${a.patient?.name} ирлээ" дохио амжилттай илгээлээ.`);
+                            if (!a.queueEntry) {
+                              await api("/api/reception/check-in", "POST", {
+                                appointmentId: a.id,
+                                patientId: a.patientId,
+                                doctorId: a.doctorId,
+                              });
+                              refresh();
+                            }
+                          } catch (e) {
+                            setError((e as Error).message);
+                          }
+                        }}
+                      >
+                        🟢 Өвчтөн ирлээ / Бэлэн
+                      </button>
+                    )}
+                  {a.date === today() &&
+                    ["PENDING", "CONFIRMED", "ARRIVED"].includes(
+                      a.status || "",
                     ) &&
                     !a.queueEntry && (
                       <button
@@ -448,12 +494,25 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                     <button
                       disabled={busy}
                       onClick={async () => {
+                        const targetId = a.id;
+                        void data.mutate((prev) => {
+                          if (!prev) return prev;
+                          return {
+                            ...prev,
+                            appointments: (prev.appointments || []).map((item) =>
+                              item.id === targetId
+                                ? { ...item, status: "CONFIRMED" }
+                                : item,
+                            ),
+                          };
+                        }, false);
                         try {
-                          await api(`/api/erp/appointments/${a.id}`, "PATCH", {
+                          await api(`/api/erp/appointments/${targetId}`, "PATCH", {
                             status: "CONFIRMED",
                           });
                           refresh();
                         } catch (e) {
+                          void data.mutate();
                           setError((e as Error).message);
                         }
                       }}
@@ -969,44 +1028,223 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
             </section>
           )}
           {module === "payments" && (
-            <div inert={busy}>
-              {sessions.loading ? (
-                <LoadingSkeleton />
-              ) : activeSession ? (
-                <details className="reception-cash-shell">
-                  <summary>
-                    <span className="reception-status">Касс нээлттэй</span>
-                    <span>
-                      Бэлэн: <strong>{money(activeSession.expected)}</strong>
-                    </span>
-                    <span>Кассын мэдээлэл / Ээлж хаах</span>
-                  </summary>
-                  <CashPanel
-                    sessions={sessions.data?.items || []}
-                    onAction={(kind) => setModal({ kind })}
-                  />
-                </details>
-              ) : (
-                <CashPanel
-                  sessions={sessions.data?.items || []}
-                  onAction={(kind) => setModal({ kind })}
+            <div className="unified-pos-wrapper" inert={busy}>
+              <div className="pos-nav-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={posTab === "checkout"}
+                  className={`pos-tab-item ${posTab === "checkout" ? "is-active" : ""}`}
+                  onClick={() => setPosTab("checkout")}
+                >
+                  🧾 1. Нэхэмжлэх & Төлбөр авах
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={posTab === "history"}
+                  className={`pos-tab-item ${posTab === "history" ? "is-active" : ""}`}
+                  onClick={() => setPosTab("history")}
+                >
+                  📜 2. Төлбөрийн түүх & Баримт
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={posTab === "receivables"}
+                  className={`pos-tab-item ${posTab === "receivables" ? "is-active" : ""}`}
+                  onClick={() => setPosTab("receivables")}
+                >
+                  ⏳ 3. Төлөгдөөгүй авлага
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={posTab === "shift"}
+                  className={`pos-tab-item ${posTab === "shift" ? "is-active" : ""}`}
+                  onClick={() => setPosTab("shift")}
+                >
+                  💼 4. Ээлж нээх/хаах & Тайлан
+                </button>
+              </div>
+
+              {posTab === "checkout" && (
+                <ReceptionPOS
+                  version={version}
+                  onSaved={refresh}
+                  onBusyChange={setBusy}
+                  onInvoice={setInvoiceId}
+                  onNewInvoice={(id) =>
+                    setModal({
+                      kind: "invoice",
+                      initial: id ? { patientId: id } : undefined,
+                    })
+                  }
                 />
               )}
+
+              {posTab === "history" && (
+                <section className="reception-panel">
+                  <div className="pos-panel-top">
+                    <h3>Төлбөрийн түүх & Баримт</h3>
+                  </div>
+                  <Table
+                    headers={[
+                      "Гүйлгээ / Нэхэмжлэх",
+                      "Өвчтөн",
+                      "Хэлбэр",
+                      "Дүн",
+                      "Огноо, цаг",
+                      "Ажилтан",
+                      "Үйлдэл",
+                    ]}
+                  >
+                    {transactions.data?.items.map((t) => (
+                      <tr key={t.id}>
+                        <td>
+                          <span title={t.id}>{t.id.slice(0, 16)}…</span>
+                          <small>Нэхэмжлэх: {t.invoice?.number || t.invoiceId || "—"}</small>
+                        </td>
+                        <td>
+                          <button
+                            className="reception-link"
+                            onClick={() => t.patientId && setPatientId(t.patientId)}
+                          >
+                            {t.patient?.name || "—"}
+                          </button>
+                          <small>{t.patient?.phone || "—"}</small>
+                        </td>
+                        <td>
+                          <Badge value={t.method || "CASH"} />
+                        </td>
+                        <td>
+                          <strong>{money(t.amount || 0)}</strong>
+                        </td>
+                        <td>{t.createdAt ? clinicTimestamp(t.createdAt) : "—"}</td>
+                        <td>{t.receptionist}</td>
+                        <td>
+                          <button
+                            className="erp-secondary"
+                            onClick={() => setReceiptId(t.id)}
+                          >
+                            Баримт харах
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                  {!transactions.data?.items.length && (
+                    <Empty text="Төлбөрийн гүйлгээ олдсонгүй." />
+                  )}
+                  <Pagination
+                    page={page}
+                    count={transactions.data?.items.length || 0}
+                    total={transactions.data?.total}
+                    onPage={setPage}
+                  />
+                </section>
+              )}
+
+              {posTab === "receivables" && (
+                <section className="reception-panel">
+                  <div className="pos-panel-top">
+                    <h3>Төлөгдөөгүй авлага</h3>
+                    <p>
+                      Нийт төлөгдөөгүй дүн:{" "}
+                      <strong className="text-red">
+                        {money(invoices.data?.balance || 0)}
+                      </strong>
+                    </p>
+                  </div>
+                  <Table
+                    headers={[
+                      "Нэхэмжлэх / Өвчтөн",
+                      "Нийт",
+                      "Төлсөн",
+                      "Үлдэгдэл",
+                      "Хугацаа / Сүүлийн төлөлт",
+                      "Үйлдэл",
+                    ]}
+                  >
+                    {invoices.data?.items.map((i) => (
+                      <tr key={i.id}>
+                        <td>
+                          <span title={i.number}>{i.number.slice(0, 24)}…</span>
+                          <small>
+                            <button
+                              className="reception-link"
+                              onClick={() => setPatientId(i.patientId)}
+                            >
+                              {i.patient.name}
+                            </button>{" "}
+                            · {i.patient.phone}
+                          </small>
+                        </td>
+                        <td>{i.status === "DRAFT" ? "Ноорог" : money(i.total)}</td>
+                        <td>{money(i.paid)}</td>
+                        <td>
+                          <strong className="text-red">{money(i.balance)}</strong>
+                          {i.credit > 0 && (
+                            <small>Өмнөх илүү төлөлт: {money(i.credit)}</small>
+                          )}
+                        </td>
+                        <td>
+                          {i.dueDate}
+                          <small>{i.lastPaymentDate || "—"}</small>
+                        </td>
+                        <td>
+                          <button
+                            className="button button-sm"
+                            onClick={() => {
+                              setInvoiceId(i.id);
+                              setPosTab("checkout");
+                            }}
+                          >
+                            Төлбөр авах →
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Table>
+                  {!invoices.data?.items.length && (
+                    <Empty text="Төлөгдөөгүй авлага байхгүй байна." />
+                  )}
+                  <Pagination
+                    page={page}
+                    count={invoices.data?.items.length || 0}
+                    total={invoices.data?.total}
+                    onPage={setPage}
+                  />
+                </section>
+              )}
+
+              {posTab === "shift" && (
+                <div className="pos-shift-container">
+                  {sessions.loading ? (
+                    <LoadingSkeleton />
+                  ) : activeSession ? (
+                    <div className="reception-active-cash-box">
+                      <div className="cash-active-badge">
+                        <span className="reception-status">Касс нээлттэй</span>
+                        <span>
+                          Одоогийн бэлэн мөнгө:{" "}
+                          <strong>{money(activeSession.expected)}</strong>
+                        </span>
+                      </div>
+                      <CashPanel
+                        sessions={sessions.data?.items || []}
+                        onAction={(kind) => setModal({ kind })}
+                      />
+                    </div>
+                  ) : (
+                    <CashPanel
+                      sessions={sessions.data?.items || []}
+                      onAction={(kind) => setModal({ kind })}
+                    />
+                  )}
+                </div>
+              )}
             </div>
-          )}
-          {module === "payments" && (
-            <ReceptionPOS
-              version={version}
-              onSaved={refresh}
-              onBusyChange={setBusy}
-              onInvoice={setInvoiceId}
-              onNewInvoice={(id) =>
-                setModal({
-                  kind: "invoice",
-                  initial: id ? { patientId: id } : undefined,
-                })
-              }
-            />
           )}
           {module === "receivables" && (
             <section className="reception-panel">
@@ -1312,13 +1550,25 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                 onCancel={() => setModal(null)}
                 submitLabel="Баталгаажуулах"
                 onSubmit={async (v) => {
-                  if (modal.kind === "cancel")
+                  if (modal.kind === "cancel") {
+                    const targetId = modal.item!.id;
+                    void data.mutate((prev) => {
+                      if (!prev) return prev;
+                      return {
+                        ...prev,
+                        appointments: (prev.appointments || []).map((item) =>
+                          item.id === targetId
+                            ? { ...item, status: "CANCELLED" }
+                            : item,
+                        ),
+                      };
+                    }, false);
                     await api(
-                      `/api/erp/appointments/${modal.item!.id}`,
+                      `/api/erp/appointments/${targetId}`,
                       "PATCH",
                       { status: "CANCELLED", note: v.reason },
                     );
-                  else
+                  } else
                     await api(
                       `/api/reception/${modal.kind === "archive" ? "patient-archive" : "queue-status"}`,
                       "POST",

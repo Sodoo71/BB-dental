@@ -127,3 +127,16 @@ test("staff manual times need not follow the suggestion grid but retain every av
   );
   assert.deepEqual(availableTimes(day, 30, [], [], now, "09:10"), []);
 });
+
+test("booking suggestions strictly generate on 30-minute intervals (09:00, 09:30, 10:00...)", () => {
+  const day = "2099-01-05";
+  const intervals = [{ startTime: "09:00", endTime: "12:00" }];
+  const occupied = [{ startTime: "10:00", endTime: "10:30" }];
+  const now = { date: day, time: "08:00" };
+  const times = availableTimes(day, 30, intervals, occupied, now);
+  assert.deepEqual(times, ["09:00", "09:30", "10:30", "11:00", "11:30"]);
+  for (const t of times) {
+    const minutes = parseInt(t.split(":")[1], 10);
+    assert.ok(minutes === 0 || minutes === 30, `Expected 0 or 30 minutes, got ${t}`);
+  }
+});

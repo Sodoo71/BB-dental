@@ -1,3 +1,4 @@
+import { autoConsumeTreatmentBOM } from "@/lib/bom";
 import { schedulePolicy, scheduleLockDays } from "@/lib/schedule-policy";
 import {
   saveLeave,
@@ -1226,6 +1227,7 @@ export async function POST(req: Request, ctx: Ctx) {
           );
       }
       result = await db.treatment.create({ data });
+      void autoConsumeTreatmentBOM(result.id, data.serviceId, user.id);
     } else if (resource === "payments") {
       if (user.role === "RECEPTION") throw new ApiError(403, "Касс / POS хэсгээр нэхэмжлэхийн төлбөр бүртгэнэ үү.");
       permit(user, staff);

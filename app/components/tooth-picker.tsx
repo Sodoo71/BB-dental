@@ -59,12 +59,12 @@ export default function ToothPicker({
                   : 0,
               }}
             >
-              <svg viewBox="0 0 40 56" aria-hidden="true">
-                <path d="M20 7 C9 -1 2 8 5 23 C7 31 8 51 14 52 C19 53 16 34 21 34 C26 34 23 53 29 51 C34 47 32 32 36 22 C40 9 31 -1 20 7Z" />
-                <path
-                  d="M10 14 Q20 21 30 14 M20 18 V28"
-                  className="tooth-detail"
-                />
+              <svg viewBox="0 0 50 50" aria-hidden="true" style={{ width: 34, height: 34 }}>
+                <polygon points="0,0 50,0 36,14 14,14" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+                <polygon points="14,36 36,36 50,50 0,50" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+                <polygon points="0,0 14,14 14,36 0,50" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+                <polygon points="50,0 50,50 36,36 36,14" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1" />
+                <rect x="14" y="14" width="22" height="22" fill="#ffffff" stroke="#64748b" strokeWidth="1.2" />
               </svg>
               <span>{n}</span>
             </button>

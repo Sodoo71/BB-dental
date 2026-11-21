@@ -25,9 +25,11 @@ import {
   Plus,
   RefreshCw,
   Search,
+  ShieldCheck,
   Stethoscope,
   Trash2,
   TrendingUp,
+  Upload,
   Users,
   Wallet,
 } from "lucide-react";
@@ -40,6 +42,11 @@ import {
   useModalGuard,
 } from "./ui";
 import { adultRows, babyRows } from "../components/dentition";
+import {
+  InteractiveOdontogram,
+  type OdontogramState,
+  type SurfaceCondition,
+} from "../components/interactive-odontogram";
 import Employees from "./employees";
 import Profile from "./profile";
 import BrandLoader from "../components/brand-loader";
@@ -93,6 +100,17 @@ type Dashboard = {
     revenue: number;
   }[];
   monthly?: { label: string; income: number; expense: number }[];
+  cashSessions?: {
+    id: string;
+    receptionistName: string;
+    openingCash: number;
+    actualCash?: number | null;
+    expectedCash?: number | null;
+    discrepancy?: number | null;
+    explanation?: string;
+    openedAt: string;
+    closedAt?: string | null;
+  }[];
 };
 const titles: Record<string, { title: string; subtitle: string }> = {
   dashboard: {
@@ -462,6 +480,7 @@ function WorkspaceData({ module }: { module: string }) {
     () => dateSchema.safeParse(urlParams.get("date")).data ?? today(),
   );
   const [calendarMode, setCalendarMode] = useState("day");
+  const [calendarDisplay, setCalendarDisplay] = useState<"calendar" | "list">("calendar");
   const [status, setStatus] = useState("");
   const [reportService, setReportService] = useState("");
   const [items, setItems] = useState<Entity[]>([]);
@@ -477,6 +496,7 @@ function WorkspaceData({ module }: { module: string }) {
   const [optionsLoading, setOptionsLoading] = useState(true);
   const request = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
+  const [validating, setValidating] = useState(false);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useMessage();
   const [pendingRowId, setPendingRowId] = useState<string | null>(null);
@@ -568,23 +588,36 @@ function WorkspaceData({ module }: { module: string }) {
     status,
     reportService,
   ]);
+  useEffect(() => {
+    setItems([]);
+    setData(null);
+    setLoading(true);
+  }, [module]);
   const load = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setLoading(true);
+    setLoading((prev) => (!items.length && !data ? true : false));
+    setValidating(true);
     setError("");
     try {
+      const apiEndpoint =
+        module === "calendar"
+          ? "appointments"
+          : module === "finance"
+            ? "reports"
+            : module;
       const response = await api<
         { items?: Entity[]; total?: number } & Dashboard
       >(
-        `/api/erp/${module === "calendar" ? "appointments" : module}?${params}`,
+        `/api/erp/${apiEndpoint}?${params}`,
         "GET",
         undefined,
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      if (module === "dashboard" || module === "reports") setData(response);
+      if (module === "dashboard" || module === "reports" || module === "finance")
+        setData(response);
       else {
         setItems(response.items || []);
         setTotal(response.total);
@@ -593,9 +626,12 @@ function WorkspaceData({ module }: { module: string }) {
       if (!controller.signal.aborted)
         setError(e instanceof Error ? e.message : "Алдаа гарлаа.");
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setValidating(false);
+      }
     }
-  }, [module, params]);
+  }, [module, params, items.length, data]);
   useEffect(() => {
     const timer = setTimeout(() => {
       void load();
@@ -659,10 +695,15 @@ function WorkspaceData({ module }: { module: string }) {
     if (pendingRowId) return;
     setPendingRowId(item.id);
     setActionError("");
+    const prevItems = items;
+    setItems((prev) =>
+      prev.map((i) => (i.id === item.id ? { ...i, status: value } : i)),
+    );
     try {
       await api(`/api/erp/appointments/${item.id}`, "PATCH", { status: value });
       setVersion((v) => v + 1);
     } catch (e) {
+      setItems(prevItems);
       setActionError((e as Error).message);
     } finally {
       setPendingRowId(null);
@@ -747,6 +788,52 @@ function WorkspaceData({ module }: { module: string }) {
           >
             <RefreshCw size={18} />
           </button>
+          {module === "services" && user.role === "ADMIN" && (
+            <>
+              <a
+                href="/api/export/tariff"
+                className="erp-secondary"
+                download
+                title="Үнийн тарифыг Excel (.xlsx) файлаар татах"
+              >
+                <Download size={16} />
+                Тариф татах (Excel)
+              </a>
+              <label
+                className="erp-secondary"
+                style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}
+                title="Excel (.xlsx) файлаас тариф шинэчлэх"
+              >
+                <Upload size={16} />
+                Тариф оруулах (.xlsx)
+                <input
+                  type="file"
+                  accept=".xlsx"
+                  style={{ display: "none" }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    try {
+                      const res = await fetch("/api/erp/tariff/import", {
+                        method: "POST",
+                        body: fd,
+                      });
+                      const json = await res.json();
+                      if (!res.ok) throw new Error(json.message || "Алдаа гарлаа.");
+                      setToast(json.message || "Тариф амжилттай шинэчлэгдлээ.");
+                      setVersion((v) => v + 1);
+                    } catch (err) {
+                      setActionError((err as Error).message);
+                    } finally {
+                      e.target.value = "";
+                    }
+                  }}
+                />
+              </label>
+            </>
+          )}
           {module === "reports"
             ? exports
             : canCreate && (
@@ -821,6 +908,24 @@ function WorkspaceData({ module }: { module: string }) {
         )}
         {module === "calendar" ? (
           <div className="period-filters">
+            <div className="calendar-view-toggle" role="group" aria-label="Харагдац солих" style={{ display: "inline-flex", gap: "4px" }}>
+              <button
+                type="button"
+                className={`erp-secondary ${calendarDisplay === "calendar" ? "active" : ""}`}
+                style={calendarDisplay === "calendar" ? { background: "#0d9488", color: "#ffffff", borderColor: "#0d9488" } : undefined}
+                onClick={() => setCalendarDisplay("calendar")}
+              >
+                📅 Хуанли
+              </button>
+              <button
+                type="button"
+                className={`erp-secondary ${calendarDisplay === "list" ? "active" : ""}`}
+                style={calendarDisplay === "list" ? { background: "#0d9488", color: "#ffffff", borderColor: "#0d9488" } : undefined}
+                onClick={() => setCalendarDisplay("list")}
+              >
+                📋 Жагсаалт
+              </button>
+            </div>
             <input
               type="date"
               aria-label="Календарын өдөр"
@@ -830,18 +935,20 @@ function WorkspaceData({ module }: { module: string }) {
                 setPage(1);
               }}
             />
-            <select
-              aria-label="Календарын харагдац"
-              value={calendarMode}
-              onChange={(e) => {
-                setCalendarMode(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="day">Өдрөөр</option>
-              <option value="week">Долоо хоногоор</option>
-              <option value="month">Сараар</option>
-            </select>
+            {calendarDisplay === "calendar" && (
+              <select
+                aria-label="Календарын харагдац"
+                value={calendarMode}
+                onChange={(e) => {
+                  setCalendarMode(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="day">Өдрөөр</option>
+                <option value="week">Долоо хоногоор</option>
+                <option value="month">Сараар</option>
+              </select>
+            )}
           </div>
         ) : (
           ![
@@ -942,20 +1049,31 @@ function WorkspaceData({ module }: { module: string }) {
           </button>
         </div>
       )}
-      {loading ? (
+      {validating && <div className="erp-revalidating-line" aria-hidden="true" />}
+      {loading && !data && !items.length ? (
         <LoadingSkeleton />
-      ) : !error && (module === "dashboard" || module === "reports") && data ? (
+      ) : !error &&
+        (module === "dashboard" ||
+          module === "reports" ||
+          module === "finance") &&
+        data ? (
         <DashboardView
           data={data}
           admin={user.role === "ADMIN"}
-          reports={module === "reports"}
+          reports={module === "reports" || module === "finance"}
         />
-      ) : !error && module === "calendar" ? (
+      ) : !error && module === "calendar" && calendarDisplay === "calendar" ? (
         <CalendarView
           items={items}
           date={calendarDate}
           mode={calendarMode}
           onPatient={showPatient}
+          onBookSlot={(date, time) =>
+            setForm({
+              resource: "appointments",
+              initial: { date, startTime: time },
+            })
+          }
         />
       ) : (
         !error && (
@@ -1359,20 +1477,30 @@ function WorkspaceData({ module }: { module: string }) {
               confirmation.kind === "void" ? "Хүчингүй болгох" : removalLabel
             }
             onSubmit={async (values) => {
-              if (confirmation.kind === "void")
-                await api(
-                  `/api/erp/payments/${confirmation.item.id}`,
-                  "PATCH",
-                  { reason: values.reason },
-                );
-              else
-                await api(
-                  `/api/erp/${module}/${confirmation.item.id}`,
-                  "DELETE",
-                );
-              setConfirmation(null);
-              setVersion((v) => v + 1);
-              setToast("Шинэчлэгдлээ.");
+              const targetId = confirmation.item.id;
+              const prevItems = items;
+              if (confirmation.kind === "delete") {
+                setItems((prev) => prev.filter((i) => i.id !== targetId));
+              }
+              try {
+                if (confirmation.kind === "void")
+                  await api(
+                    `/api/erp/payments/${confirmation.item.id}`,
+                    "PATCH",
+                    { reason: values.reason },
+                  );
+                else
+                  await api(
+                    `/api/erp/${module}/${confirmation.item.id}`,
+                    "DELETE",
+                  );
+                setConfirmation(null);
+                setVersion((v) => v + 1);
+                setToast("Шинэчлэгдлээ.");
+              } catch (e) {
+                if (confirmation.kind === "delete") setItems(prevItems);
+                setActionError((e as Error).message);
+              }
             }}
           />
         </Modal>
@@ -1684,10 +1812,16 @@ function cells(
         <span
           key="stock"
           className={
-            (i.quantity || 0) <= (i.minimum || 0) ? "stock-low" : "stock-ok"
+            (i.quantity || 0) <= (i.minimum || 0) ? "stock-low erp-stock-warning" : "stock-ok"
           }
+          style={(i.quantity || 0) <= (i.minimum || 0) ? { color: "#ef4444", display: "inline-flex", alignItems: "center", gap: "6px" } : undefined}
         >
-          {i.quantity} {i.unit}
+          <strong>{i.quantity} {i.unit}</strong>
+          {(i.quantity || 0) <= (i.minimum || 0) && (
+            <span style={{ background: "#fee2e2", color: "#b91c1c", fontSize: "11px", fontWeight: 700, padding: "2px 6px", borderRadius: "4px" }}>
+              ⚠️ Дуусах дөхсөн
+            </span>
+          )}
         </span>,
         i.minimum,
         i.supplier || "—",
@@ -1895,6 +2029,39 @@ function PatientCard({
   const [transferOpen, setTransferOpen] = useState(false);
   const [dentition, setDentition] = useState("adult");
   const rows = dentition === "adult" ? adultRows : babyRows;
+
+  const odontogramState = useMemo<OdontogramState>(() => {
+    const state: OdontogramState = {};
+    (patient.treatments || []).forEach((t) => {
+      if (!t.tooth) return;
+      const num = Number(t.tooth);
+      if (!state[num]) state[num] = { surfaces: {} };
+
+      const text = `${t.diagnosis || ""} ${t.procedure || ""} ${t.note || ""}`.toLowerCase();
+      let cond: SurfaceCondition = "completed";
+      if (text.includes("авах") || text.includes("авхуулсан") || text.includes("байхгүй")) {
+        cond = "extracted";
+        state[num].status = "extracted";
+      } else if (text.includes("суваг") || text.includes("имплант") || text.includes("пульпит")) {
+        cond = "endodontic";
+        state[num].status = "endodontic";
+      } else if (text.includes("хуучин") || text.includes("титэм") || text.includes("restoration")) {
+        cond = "restoration";
+      } else if (text.includes("цоорол") || text.includes("caries")) {
+        cond = "caries";
+      }
+
+      state[num].surfaces = {
+        occlusal: cond,
+        mesial: cond,
+        distal: cond,
+        buccal: cond,
+        lingual: cond,
+        ...state[num].surfaces,
+      };
+    });
+    return state;
+  }, [patient.treatments]);
   return (
     <div className="patient-card">
       <div className="patient-card-top">
@@ -2101,53 +2268,23 @@ function PatientCard({
           {cardMessage}
         </p>
       )}
-      <div className="tooth-chart">
+      <div className="tooth-chart-wrapper">
         <div className="panel-title">
-          <h3>Шүдний схем · FDI</h3>
-          <select
-            aria-label="Шүдний төрөл"
-            value={dentition}
-            onChange={(e) => setDentition(e.target.value)}
-          >
-            <option value="adult">Байнгын шүд</option>
-            <option value="baby">Сүүн шүд</option>
-          </select>
+          <h3>Шүдний схем · Интерактив Одонтограм (5 анатомийн гадаргуу)</h3>
         </div>
         <p>
-          Тэмдэглэсэн шүд нь эмчилгээний бүртгэлтэй. Шүд сонгон шинэ эмчилгээ
-          бүртгэнэ.
+          Өнгөний тайлал: 🔴 Идэвхтэй цоорол · 🔵 Хуучин ломбо/титэм · 🟢 BB Dental-д хийсэн · ⚫ Авхуулсан · 🟡 Суваг/Имплант.
+          Шүд сонгон шинэ эмчилгээ бүртгэх боломжтой.
         </p>
-        {rows.map((row, index) => (
-          <div className="tooth-row" key={index}>
-            {row.map((tooth) => (
-              <button
-                key={tooth}
-                className={
-                  patient.treatments?.some((t) => t.tooth === tooth)
-                    ? "treated"
-                    : ""
-                }
-                title={`Шүд ${tooth}`}
-                aria-label={`Шүд ${tooth}`}
-                disabled={user.role === "RECEPTION"}
-                onClick={() => onTreatment(tooth)}
-              >
-                <svg
-                  width="24"
-                  height="30"
-                  viewBox="0 0 24 30"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  aria-hidden="true"
-                >
-                  <path d="M12 5C5-1 1 6 5 13c2 4 1 12 4 12 2 0 0-10 3-10s1 10 3 10c3 0 2-8 4-12 4-7 0-14-7-8Z" />
-                </svg>
-                <span>{tooth}</span>
-              </button>
-            ))}
-          </div>
-        ))}
+        <InteractiveOdontogram
+          initialState={odontogramState}
+          onSelectTooth={(tooth) => {
+            if (user.role !== "RECEPTION") {
+              onTreatment(tooth);
+            }
+          }}
+          readOnly={user.role === "RECEPTION"}
+        />
       </div>
       <h3>Үзлэгийн түүх</h3>
       {!patient.appointments?.length ? (
@@ -2237,12 +2374,14 @@ export function CalendarView({
   mode,
   onPatient,
   reception = false,
+  onBookSlot,
 }: {
   items: Entity[];
   date: string;
   mode: string;
   reception?: boolean;
   onPatient: (id: string) => void;
+  onBookSlot?: (date: string, time: string) => void;
 }) {
   const start = new Date(`${date}T12:00:00Z`);
   if (mode === "week")
@@ -2302,6 +2441,15 @@ export function CalendarView({
               ))
             ) : (
               <p className="calendar-free">Цаг товлоогүй</p>
+            )}
+            {onBookSlot && (
+              <button
+                type="button"
+                className="calendar-quick-add-btn"
+                onClick={() => onBookSlot(day, "09:00")}
+              >
+                + Цаг товлох
+              </button>
             )}
           </div>
         );
@@ -2720,6 +2868,62 @@ function DashboardView({
                 төлбөр баталгаажуулсан баримт биш.
               </div>
             )}
+          </section>
+        )}
+        {admin && reports && data.cashSessions && data.cashSessions.length > 0 && (
+          <section className="erp-panel cash-audit-panel" style={{ gridColumn: "1 / -1" }}>
+            <div className="panel-title">
+              <div>
+                <h2>Кассын ээлжийн зөрүү хяналт (Cash Session Audit)</h2>
+                <p>Ресепшний кассын ээлж хаалт, бодит тоолсон бэлэн мөнгө ба тооцооллын зөрүү</p>
+              </div>
+              <ShieldCheck size={20} />
+            </div>
+            <div className="erp-table-wrap">
+              <table className="erp-table">
+                <thead>
+                  <tr>
+                    <th>Нээсэн / Хаасан</th>
+                    <th>Ресепшн</th>
+                    <th>Эхлэх бэлэн</th>
+                    <th>Тооцоолсон бэлэн</th>
+                    <th>Бодит бэлэн</th>
+                    <th>Зөрүү</th>
+                    <th>Тайлбар</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.cashSessions.map((cs) => {
+                    const diff = cs.discrepancy ?? (cs.actualCash !== undefined && cs.expectedCash !== undefined ? (cs.actualCash || 0) - (cs.expectedCash || 0) : 0);
+                    const hasDiff = diff !== 0;
+                    return (
+                      <tr key={cs.id}>
+                        <td>
+                          {clinicTimestamp(cs.openedAt)}
+                          {cs.closedAt && <small style={{ display: "block", color: "#64748b" }}>Хаасан: {clinicTimestamp(cs.closedAt)}</small>}
+                        </td>
+                        <td><strong>{cs.receptionistName}</strong></td>
+                        <td>{money(cs.openingCash)}</td>
+                        <td>{cs.expectedCash !== null && cs.expectedCash !== undefined ? money(cs.expectedCash) : "—"}</td>
+                        <td>{cs.actualCash !== null && cs.actualCash !== undefined ? money(cs.actualCash) : "—"}</td>
+                        <td>
+                          {hasDiff ? (
+                            <span style={{ color: diff < 0 ? "#ef4444" : "#10b981", fontWeight: 700 }}>
+                              {diff > 0 ? `+${money(diff)}` : money(diff)}
+                            </span>
+                          ) : (
+                            <span style={{ color: "#10b981" }}>0 ₮ (Зөрүүгүй)</span>
+                          )}
+                        </td>
+                        <td>
+                          {cs.explanation ? <span title={cs.explanation}>{cs.explanation}</span> : <span style={{ color: "#94a3b8" }}>—</span>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
       </div>

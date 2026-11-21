@@ -1,29 +1,59 @@
-/* Shared BB Dental identity: white, deep teal and restrained mint accents. */
+/* ==========================================================================
+   BB Dental Clinic · Design Tokens
+   Visual Identity: Warm Premium Dental / Boutique
+   Serene, warm alabaster cream, deep boutique evergreen & champagne gold accents.
+   ========================================================================== */
 :root {
   color-scheme: light;
-  --brand: #007b80;
-  --brand-dark: #034b50;
-  --accent: #a6f3e5;
+
+  /* Primary Brand: Deep Boutique Forest Evergreen */
+  --brand: #1a3832;
+  --brand-dark: #122822;
+  --brand-light: #28544c;
+  --brand-surface: #f2f7f5;
+
+  /* Warm Boutique Accents: Champagne Gold & Sandstone */
+  --gold: #c5a880;
+  --gold-dark: #ad8d62;
+  --gold-light: #f7f2ea;
+  --accent: var(--gold);
+
+  /* Legacy variable aliases mapped to Warm Boutique */
   --teal: var(--brand);
   --deep: var(--brand-dark);
-  --ink: #073e43;
-  --muted: #587174;
-  --background: #f8fbfa;
+  --mint: #e8f4f0;
+
+  /* Neutrals: Warm Espresso Ink & Cashmere Slate */
+  --ink: #1c1917;
+  --muted: #78716c;
+  --muted-light: #a8a29e;
+
+  /* Backgrounds: Warm Alabaster Cream & Pure White Surfaces */
+  --background: #faf8f5;
   --foreground: var(--ink);
-  --surface: #fff;
-  --soft-surface: #edf7f4;
-  --line: #dbe8e5;
-  --font-body: "Inter", system-ui, sans-serif;
-  --font-heading: "Inter", system-ui, sans-serif;
+  --surface: #ffffff;
+  --soft-surface: #f5f1eb;
+
+  /* Borders: Subtle Warm Stone */
+  --line: #ebe5dc;
+  --line-strong: #d7cebf;
+
+  /* Typography */
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Merriweather", Georgia, serif;
   --font-sans: var(--font-body);
   --font-serif: var(--font-heading);
+
   --text-xs: 12px;
   --text-sm: 14px;
   --text-base: 16px;
+
   --weight-normal: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
   --weight-bold: 700;
+
+  /* Spacing */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -32,21 +62,28 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
+
+  /* Radii */
   --radius-control: 12px;
   --radius-card: 20px;
-  --radius-pill: 999px;
-  --shadow-card: 0 2px 8px #00777904;
-  --shadow-dialog: 0 25px 100px #073a4633;
+  --radius-pill: 9999px;
+
+  /* Shadows: Soft, diffused boutique ambient warmth */
+  --shadow-card: 0 4px 20px -2px rgba(28, 25, 23, 0.05), 0 2px 6px -1px rgba(28, 25, 23, 0.03);
+  --shadow-dialog: 0 24px 64px -12px rgba(28, 25, 23, 0.18);
+  --shadow-elevated: 0 12px 32px -4px rgba(28, 25, 23, 0.08);
+
   --border-width: 1px;
   --control-height: 44px;
   --auth-control-height: 48px;
-  --header-height: 80px;
-  --sidebar-width: 256px;
+  --header-height: 84px;
+  --sidebar-width: 260px;
   --sidebar-collapsed-width: 96px;
   --sidebar-mobile-width: min(280px, 88vw);
-  --dialog-width: 660px;
-  --page-padding: 32px;
-  --dialog-padding: 25px;
+  --dialog-width: 680px;
+  --page-padding: 36px;
+  --dialog-padding: 28px;
+
   --z-menu: 10;
   --z-header: 20;
   --z-shade: 29;
@@ -55,45 +92,52 @@
   --z-toast: 60;
   --z-theme: 70;
   --z-skip: 10000;
+
   --duration-fast: 150ms;
-  --duration-normal: 200ms;
-  /* Documentation tokens: CSS media queries require literal values. */
+  --duration-normal: 220ms;
+
   --breakpoint-mobile: 600px;
   --breakpoint-sidebar: 900px;
   --breakpoint-compact: 1100px;
 }
+
 html[data-theme="dark"] {
   color-scheme: dark;
-  --surface: #172731;
-  --soft-surface: #1d333d;
-  --ink: #e3edf1;
-  --muted: #a4bac5;
-  --line: #30454f;
-  --teal: #63c8c4;
-  --teal-dark: #9bded5;
-  --mint: #172f35;
-  --paper: #111f28;
-  --background: #101d25;
-  --foreground: #e3edf1;
+  --surface: #1c1a19;
+  --soft-surface: #272422;
+  --ink: #f5f3ef;
+  --muted: #a8a29e;
+  --line: #383431;
+  --line-strong: #544d47;
+  --brand: #28544c;
+  --brand-dark: #122420;
+  --gold: #d4b890;
+  --teal: #33695f;
+  --deep: #f5f3ef;
+  --background: #141312;
+  --foreground: #f5f3ef;
 }
+
 @media (max-width: 600px) {
   :root {
     --dialog-padding: 20px;
     --page-padding: 16px;
   }
 }
+
 .erp-shell,
 .login-page {
   --erp-accent: var(--brand);
   --erp-text: var(--ink);
   --erp-muted: var(--muted);
   --erp-border: var(--line);
-  --erp-on-accent: #fff;
+  --erp-on-accent: #ffffff;
 }
+
 html[data-theme="dark"] :is(.erp-shell, .login-page) {
-  --erp-accent: #54c4bd;
-  --erp-text: #e3edf1;
-  --erp-muted: #a0b7c4;
-  --erp-border: #30454f;
-  --erp-on-accent: #101d25;
+  --erp-accent: #3d7e72;
+  --erp-text: #f5f3ef;
+  --erp-muted: #a8a29e;
+  --erp-border: #383431;
+  --erp-on-accent: #ffffff;
 }

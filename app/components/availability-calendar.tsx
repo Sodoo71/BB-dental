@@ -84,7 +84,7 @@ export default function AvailabilityCalendar({
             <button
               type="button"
               key={value}
-              disabled={loading || !available}
+              disabled={!available}
               className={`${available ? "available" : ""} ${date === value ? "selected" : ""}`}
               aria-label={`${value}: ${available ? "сул цагтай" : "боломжгүй"}`}
               aria-pressed={date === value}

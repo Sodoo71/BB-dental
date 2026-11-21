@@ -73,6 +73,8 @@ export default function DoctorHome() {
   const [month, setMonth] = useState(currentDay.slice(0, 7));
   const [selected, setSelected] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [intercomSending, setIntercomSending] = useState(false);
+  const [intercomSuccess, setIntercomSuccess] = useState("");
   const [year, monthIndex] = month.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate();
   const first = (asDate(month + "-01").getUTCDay() + 6) % 7;
@@ -283,6 +285,110 @@ export default function DoctorHome() {
                     <ArrowUpRight size={15} aria-hidden="true" />
                     Өвчтөний карт
                   </Link>
+
+                  <div className="doctor-intercom-box">
+                    <span className="intercom-tag">Ресепшн рүү 1-Click дохио илгээх:</span>
+                    <div className="doctor-intercom-grid">
+                      <button
+                        type="button"
+                        className="btn-intercom btn-door"
+                        disabled={intercomSending}
+                        onClick={async () => {
+                          setIntercomSending(true);
+                          try {
+                            await api("/api/erp/intercom", "POST", {
+                              type: "CALL_NEXT",
+                              doctorId: user.doctorId,
+                              doctorName: user.name,
+                              patientId: visit?.patient.id,
+                              patientName: visit?.patient.name,
+                            });
+                            setIntercomSuccess("Ресепшн рүү дуудлага илгээлээ.");
+                            setTimeout(() => setIntercomSuccess(""), 4000);
+                          } finally {
+                            setIntercomSending(false);
+                          }
+                        }}
+                      >
+                        🚪 Дараагийн өвчтөнийг оруул
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-intercom btn-xray"
+                        disabled={intercomSending}
+                        onClick={async () => {
+                          setIntercomSending(true);
+                          try {
+                            await api("/api/erp/intercom", "POST", {
+                              type: "XRAY_REQUEST",
+                              doctorId: user.doctorId,
+                              doctorName: user.name,
+                              patientId: visit?.patient.id,
+                              patientName: visit?.patient.name,
+                            });
+                            setIntercomSuccess("Рентген зураг авах дохио илгээлээ.");
+                            setTimeout(() => setIntercomSuccess(""), 4000);
+                          } finally {
+                            setIntercomSending(false);
+                          }
+                        }}
+                      >
+                        📷 Рентген зураг авахуулна уу
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-intercom btn-delay"
+                        disabled={intercomSending}
+                        onClick={async () => {
+                          setIntercomSending(true);
+                          try {
+                            await api("/api/erp/intercom", "POST", {
+                              type: "DELAY_15",
+                              doctorId: user.doctorId,
+                              doctorName: user.name,
+                              patientId: visit?.patient.id,
+                              patientName: visit?.patient.name,
+                            });
+                            setIntercomSuccess("15 минут сунгах дохио илгээлээ.");
+                            setTimeout(() => setIntercomSuccess(""), 4000);
+                          } finally {
+                            setIntercomSending(false);
+                          }
+                        }}
+                      >
+                        ⏳ Үзлэг 15 мин сунана
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-intercom btn-handoff"
+                        disabled={intercomSending}
+                        onClick={async () => {
+                          setIntercomSending(true);
+                          try {
+                            await api("/api/erp/intercom", "POST", {
+                              type: "HANDOFF_INVOICE",
+                              doctorId: user.doctorId,
+                              doctorName: user.name,
+                              patientId: visit?.patient.id,
+                              patientName: visit?.patient.name,
+                              serviceName: visit?.service.name,
+                            });
+                            setIntercomSuccess("Төлбөрийн нэхэмжлэхийг касс руу амжилттай үүсгэлээ!");
+                            setTimeout(() => setIntercomSuccess(""), 4000);
+                          } finally {
+                            setIntercomSending(false);
+                          }
+                        }}
+                      >
+                        🧾 Төлбөрт илгээх (Zero-Paper Handoff)
+                      </button>
+                    </div>
+                    {intercomSuccess && (
+                      <p className="intercom-success-msg" role="status">
+                        ✓ {intercomSuccess}
+                      </p>
+                    )}
+                  </div>
                 </>
               ) : (
                 <p className="doctor-home-empty">

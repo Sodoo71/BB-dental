@@ -144,32 +144,137 @@ export async function api<T>(
     window.dispatchEvent(new Event("bb-roster-update"));
   return json;
 }
-/** Request identity derives loading; aborted/older responses never replace the current result. */
+
+const swrCache = new Map<string, unknown>();
+const swrListeners = new Map<string, Set<(data: unknown) => void>>();
+
+export function mutateResource<T>(
+  url: string,
+  data?: T | ((prev: T | undefined) => T | undefined),
+) {
+  if (data !== undefined) {
+    const prev = swrCache.get(url) as T | undefined;
+    const next =
+      typeof data === "function"
+        ? (data as (p: T | undefined) => T | undefined)(prev)
+        : data;
+    if (next !== undefined) {
+      swrCache.set(url, next);
+      swrListeners.get(url)?.forEach((fn) => fn(next));
+    }
+  }
+}
+
+/** Stale-While-Revalidate (SWR): retains cached data during background sync, no full-page skeleton flicker. */
 export function useResource<T>(url: string | null, refresh = 0) {
   const [attempt, setAttempt] = useState(0);
-  const key = `${url}|${refresh}|${attempt}`;
-  const [result, setResult] = useState<{
-    key: string;
-    data?: T;
-    error?: string;
-  }>({ key: "" });
+  const [data, setData] = useState<T | undefined>(() =>
+    url ? (swrCache.get(url) as T | undefined) : undefined,
+  );
+  const [error, setError] = useState<string | undefined>(undefined);
+  const [isValidating, setIsValidating] = useState(false);
+
+  const prevUrlRef = useRef(url);
+  if (url !== prevUrlRef.current) {
+    prevUrlRef.current = url;
+    setData(url ? (swrCache.get(url) as T | undefined) : undefined);
+    setError(undefined);
+  }
+
   useEffect(() => {
     if (!url) return;
+    const listener = (val: unknown) => setData(val as T);
+    let set = swrListeners.get(url);
+    if (!set) {
+      set = new Set();
+      swrListeners.set(url, set);
+    }
+    set.add(listener);
+    return () => {
+      set?.delete(listener);
+      if (set?.size === 0) swrListeners.delete(url);
+    };
+  }, [url]);
+
+  useEffect(() => {
+    if (!url) {
+      setData(undefined);
+      setError(undefined);
+      setIsValidating(false);
+      return;
+    }
     const controller = new AbortController();
+    setIsValidating(true);
     api<T>(url, "GET", undefined, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setResult({ key, data });
+      .then((fresh) => {
+        if (!controller.signal.aborted) {
+          swrCache.set(url, fresh);
+          setData(fresh);
+          setError(undefined);
+          setIsValidating(false);
+        }
       })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setResult({ key, error: error.message });
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err.message);
+          setIsValidating(false);
+        }
       });
-    return () => controller.abort();
-  }, [url, key]);
+    return () => {
+      controller.abort();
+    };
+  }, [url, refresh, attempt]);
+
+  const mutate = useCallback(
+    async (
+      updater?: T | ((prev: T | undefined) => T | undefined),
+      revalidate = true,
+    ): Promise<T | undefined> => {
+      if (!url) return undefined;
+      let nextData = data;
+      if (updater !== undefined) {
+        const computed =
+          typeof updater === "function"
+            ? (updater as (p: T | undefined) => T | undefined)(data)
+            : updater;
+        if (computed !== undefined) {
+          nextData = computed;
+          swrCache.set(url, nextData);
+          setData(nextData);
+          swrListeners.get(url)?.forEach((fn) => fn(nextData));
+        }
+      }
+      if (revalidate) {
+        setIsValidating(true);
+        try {
+          const fresh = await api<T>(url, "GET");
+          swrCache.set(url, fresh);
+          setData(fresh);
+          setError(undefined);
+          swrListeners.get(url)?.forEach((fn) => fn(fresh));
+          return fresh;
+        } catch (err) {
+          setError((err as Error).message);
+          if (updater !== undefined) {
+            setData(data);
+            if (data !== undefined) swrCache.set(url, data);
+          }
+          throw err;
+        } finally {
+          setIsValidating(false);
+        }
+      }
+      return nextData;
+    },
+    [url, data],
+  );
+
   return {
-    data: result.key === key ? result.data : undefined,
-    error: result.key === key ? result.error : undefined,
-    loading: !!url && result.key !== key,
+    data,
+    error,
+    loading: !!url && data === undefined && !error,
+    isValidating,
+    mutate,
     retry: () => setAttempt((v) => v + 1),
   };
 }
@@ -476,6 +581,33 @@ export function LoadingSkeleton({
     </div>
   );
 }
+export const TREATMENT_TEMPLATES = [
+  {
+    label: "Цоорлын ломбо",
+    diagnosis: "K02.1 Тугалмайн цоорол",
+    procedure:
+      "Цоорсон хэсгийг цэвэрлэж, пааланг сийлэн бондинг түрхэж, фото ломбоор сэргээн өнгөлөв.",
+  },
+  {
+    label: "Сувгийн эмчилгээ 1-р шат",
+    diagnosis: "K04.0 Зөөлцийн үрэвсэл",
+    procedure:
+      "Зөөлцийг авч, сувгийг механик болон химийн аргаар боловсруулан ариутгаж, эмийн түрхлэг хийж түр ломбо тавив.",
+  },
+  {
+    label: "Түүш цэвэрлэгээ & Өнгөлгөө",
+    diagnosis: "K05.1 Буйлны архаг үрэвсэл",
+    procedure:
+      "Бүх шүдний хатуу болон зөөлөн өнгөр, чулууг хэт авиан аппаратаар түүж, Air-flow өнгөлөгч оогоор өнгөлөв.",
+  },
+  {
+    label: "Шүд авалт",
+    diagnosis: "K04.7 Периодонтит / Сурвалжийн хугарал",
+    procedure:
+      "Хэсгийн мэдээ алдуулалт хийж, шүдийг гэмтэл багатай аргаар авч, түүшин сэртэнг цэвэрлэн хөвөн хавчуулав.",
+  },
+];
+
 export function EntityForm({
   fields,
   initial,
@@ -571,6 +703,30 @@ export function EntityForm({
       }}
     >
       <fieldset disabled={busy || uploading} className="form-fields">
+        {fields.some((f) => f.key === "diagnosis") &&
+          fields.some((f) => f.key === "procedure") && (
+            <div className="treatment-templates-bar">
+              <span className="templates-label">Эмчилгээний бэлэн загварууд (1 товшилтоор бөглөх):</span>
+              <div className="templates-buttons">
+                {TREATMENT_TEMPLATES.map((t) => (
+                  <button
+                    type="button"
+                    key={t.label}
+                    className="template-btn"
+                    onClick={() => {
+                      setValues((curr) => ({
+                        ...curr,
+                        diagnosis: t.diagnosis,
+                        procedure: t.procedure,
+                      }));
+                    }}
+                  >
+                    + {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         <div className="form-grid">
           {fields.map((f) => {
             const Container = "div";

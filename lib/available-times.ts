@@ -16,7 +16,7 @@ export function availableTimes(
     for (
       let m = minutes(interval.startTime);
       m + duration <= minutes(interval.endTime);
-      m += 15
+      m += 30
     ) {
       const startTime = clock(m),
         endTime = clock(m + duration);
@@ -29,7 +29,7 @@ export function availableTimes(
         times.push(startTime);
     }
   }
-  // Staff phone bookings may start between suggested 15-minute slots.
+  // Staff phone bookings may start between suggested 30-minute slots.
   // They still need to fit one working interval and avoid every occupied range.
   if (requestedTime && /^([01]\d|2[0-3]):[0-5]\d$/.test(requestedTime)) {
     const endTime = clock(minutes(requestedTime) + duration);
