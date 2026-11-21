@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_BOM_PRESETS } from "../lib/bom";
-import { CONDITION_COLORS } from "../app/components/interactive-odontogram";
+import { CONDITION_COLORS } from "../lib/odontogram";
 
 test("BOM defaults cover main clinical categories with valid positive consumption", () => {
   assert.ok(DEFAULT_BOM_PRESETS.length >= 4, "BOM should have at least 4 standard category presets");

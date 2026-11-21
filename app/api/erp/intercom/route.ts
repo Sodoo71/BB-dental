@@ -30,7 +30,7 @@ export type IntercomSignal = {
 const signalBuffer: IntercomSignal[] = [];
 const MAX_SIGNALS = 100;
 
-export async function GET(req: Request) {
+export async function GET() {
   return safe(async () => {
     const actor = await requireUser(["ADMIN", "DOCTOR", "RECEPTION"]);
     const now = Date.now();
