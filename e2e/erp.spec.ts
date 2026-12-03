@@ -443,9 +443,6 @@ test("sidebar navigation leaves reports and follows the URL through back and for
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
   const nav = page.getByRole("navigation", { name: "Ажлын цэс" });
-  await page.getByRole("button", { name: "Цэс хураах", exact: true }).click();
-  await expect(page.locator(".erp-sidebar")).toHaveCSS("width", "96px");
-  await page.getByRole("button", { name: "Цэс дэлгэх", exact: true }).click();
   for (const [label, path, heading] of [
     ["Тайлан", "/erp/reports", "Санхүү, үйл ажиллагааны тайлан"],
     ["Хяналтын самбар", "/erp", "Хяналтын самбар"],

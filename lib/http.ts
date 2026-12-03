@@ -1,6 +1,7 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { ZodError } from "zod";
 import { databaseConfigured } from "./db";
+import { captureServerError } from "./monitoring";
 export class ApiError extends Error {
   /** True when the requested time is no longer free (used for auto-assign). */
   slotTaken = false;
@@ -56,7 +57,10 @@ export function json(data: unknown, status = 200) {
     },
   });
 }
-export async function safe(fn: () => Promise<Response>) {
+export async function safe(
+  fn: () => Promise<Response>,
+  context: Record<string, string | undefined> = {},
+) {
   try {
     return await fn();
   } catch (error) {
@@ -83,10 +87,8 @@ export async function safe(fn: () => Promise<Response>) {
           409,
         );
     }
-    console.error(
-      "ERP request failed:",
-      error instanceof Error ? error.name : "UnknownError",
-    );
+    // Unexpected failure: log centrally (and to Sentry when configured).
+    captureServerError(error, { kind: "request", ...context });
     return json(
       {
         error:

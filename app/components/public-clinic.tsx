@@ -111,7 +111,7 @@ export default function PublicClinic() {
     setTime("");
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: { preventDefault(): void }) {
     e.preventDefault();
     setSubmitError("");
     const cleanPhone = normalizePhone(phone);
@@ -403,8 +403,7 @@ export default function PublicClinic() {
           </label>
           <label className="form-group gb-wide">
             <span>
-              <MessageSquareText size={16} aria-hidden="true" /> Гомдол /
-              тайлбар <small>(заавал биш)</small>
+              <MessageSquareText size={16} aria-hidden="true" /> Зовиур <small>(заавал биш)</small>
             </span>
             <textarea
               rows={3}
