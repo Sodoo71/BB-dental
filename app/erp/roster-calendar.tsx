@@ -180,13 +180,13 @@ export default function RosterCalendar() {
           </p>
         </div>
         <div className="schedule-heading-actions">
-          {user.role === "ADMIN" && (
+          {(user.role === "ADMIN" || (user.role === "DOCTOR" && user.doctorId)) && (
             <button
               className="erp-secondary"
               onClick={() => setEditingWeek(true)}
               disabled={loading}
             >
-              Долоо хоног засах
+              {user.role === "DOCTOR" ? "Долоо хоногийн цаг илгээх" : "Долоо хоног засах"}
             </button>
           )}
           {canManage && (

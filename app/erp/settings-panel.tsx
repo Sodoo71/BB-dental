@@ -123,7 +123,7 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
     setError("");
     try {
       const clinicValues = { ...values };
-      delete clinicValues.autoApproveDoctors;
+      delete clinicValues.autoApproveRegistrations;
       await api("/api/erp/settings/clinic", "PATCH", clinicValues);
       setLogoUrl(values.logoUrl);
       setMessage("Эмнэлэг болон footer-ийн мэдээлэл хадгалагдлаа.");

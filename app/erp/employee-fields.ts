@@ -30,6 +30,12 @@ export function employeeFields(editing = false): Field[] {
       type: "password",
       required: !editing,
     },
+    {
+      key: "alsoDoctor",
+      label: "Эмчээр бас ажилладаг (зөвхөн Админ)",
+      type: "checkbox",
+      hint: "Идэвхжүүлбэл нийтийн цаг захиалга, хуваарь, Telegram мэдэгдэл энэ хүн дээр ажиллана.",
+    },
     { key: "active", label: "Идэвхтэй данс", type: "checkbox" },
   ];
 }

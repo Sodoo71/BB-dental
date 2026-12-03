@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ApiError } from "./http";
 import { isCloudinaryImage } from "./cloudinary";
 import { validDuration } from "./tariff-import";
+import { REGISTRATION_POLICIES } from "./registration-policy";
 export const publicSettingKeys = [
   "clinicName",
   "phone",
@@ -22,16 +23,16 @@ export const publicSettingKeys = [
 export const editableSettingKeys = [
   ...publicSettingKeys,
   "reportTitle",
-  "autoApproveDoctors",
+  "autoApproveRegistrations",
   "scheduleLockDays",
 ] as const;
 export function settingValue(key: string, value: string) {
   let result = z.string().max(5000).parse(value).trim();
-  if (key === "autoApproveDoctors" && !["true", "false"].includes(result))
-    throw new ApiError(
-      400,
-      "Бүртгэлийн бодлогод true эсвэл false утга оруулна уу.",
-    );
+  if (
+    key === "autoApproveRegistrations" &&
+    !(REGISTRATION_POLICIES as readonly string[]).includes(result)
+  )
+    throw new ApiError(400, "Бүртгэлийн бодлого: none, doctors эсвэл all.");
   if (key === "scheduleLockDays" && !/^(?:[0-9]|[1-8][0-9]|90)$/.test(result))
     throw new ApiError(400, "Хуваарь хамгаалах хугацаа 0–90 хоног байна.");
   if (key === "generalAppointmentMinutes" && !validDuration(Number(result)))

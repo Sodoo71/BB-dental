@@ -38,6 +38,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { roleNames, type Role } from "@/lib/domain";
+import { modeRole, type WorkspaceMode } from "@/lib/workspace-mode";
+import {
+  MODULES,
+  canVisitSectionWith,
+  roleDefaultModules,
+  sectionModule,
+} from "@/lib/modules";
 import { playIntercomChime } from "@/lib/sound";
 import type { IntercomSignal } from "../api/erp/intercom/route";
 import { CommandPalette } from "../components/command-palette";
@@ -45,10 +52,36 @@ export type SessionUser = {
   id: string;
   name: string;
   phone: string;
+  /**
+   * Role the UI renders for. Equals the real role, except an ADMIN may switch
+   * the workspace mode to «Эмч» or «Ресепшн». Permissions never depend on it.
+   */
   role: Role;
+  /** The real role from the session (server permissions use this). */
+  actualRole?: Role;
   doctorId?: string;
   imageUrl?: string;
+  /** Effective module keys: role defaults + per-user overrides. */
+  modules: string[];
 };
+const MODE_KEY = "bb-workspace-mode";
+const modeListeners = new Set<() => void>();
+function readMode(): WorkspaceMode {
+  const v = typeof window === "undefined" ? null : window.localStorage.getItem(MODE_KEY);
+  return v === "doctor" || v === "reception" ? v : "admin";
+}
+function subscribeMode(cb: () => void) {
+  modeListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    modeListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+function setStoredMode(mode: WorkspaceMode) {
+  window.localStorage.setItem(MODE_KEY, mode);
+  modeListeners.forEach((cb) => cb());
+}
 type SidebarMetricKey =
   | "arrived"
   | "waiting"
@@ -215,54 +248,39 @@ export function getRoleNavigation(role: Role): NavigationGroup[] {
   return ADMIN_NAVIGATION;
 }
 
-export function canVisitSection(role: Role, section: string) {
-  if (section === "profile") return true;
-  if (role === "DOCTOR") {
-    return [
-      "dashboard",
-      "calendar",
-      "patients",
-      "treatments",
-      "schedules",
-      "leaves",
-    ].includes(section);
-  }
-  if (role === "RECEPTION") {
-    return [
-      "dashboard",
-      "appointments",
-      "queue",
-      "patients",
-      "payments",
-      "visits",
-      "transactions",
-      "receivables",
-      "notifications",
-    ].includes(section);
-  }
-  if (role === "ADMIN") {
-    return [
-      "dashboard",
-      "calendar",
-      "patients",
-      "treatments",
-      "finance",
-      "inventory",
-      "settings",
-      "reports",
-      "expenses",
-      "users",
-      "services",
-      "doctors",
-      "audit",
-      "schedules",
-      "leaves",
-      "payments",
-      "appointments",
-      "queue",
-    ].includes(section);
-  }
-  return false;
+/**
+ * Sidebar = the mode's navigation filtered to enabled modules, plus a group
+ * for modules this user has beyond their role defaults (per-user overrides).
+ */
+export function navigationFor(user: SessionUser): NavigationGroup[] {
+  const enabled = new Set(user.modules);
+  const groups = getRoleNavigation(user.role)
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((i) => {
+        const key = sectionModule(i.id);
+        return key ? enabled.has(key) : true;
+      }),
+    }))
+    .filter((g) => g.items.length);
+  const shown = new Set(groups.flatMap((g) => g.items.map((i) => sectionModule(i.id))));
+  const defaults = roleDefaultModules(user.actualRole ?? user.role);
+  const extra = MODULES.filter(
+    (m) => enabled.has(m.key) && !defaults.has(m.key) && !shown.has(m.key),
+  ).map((m) => ({
+    id: m.sections[0],
+    label: m.label,
+    hint: m.description,
+    icon: Package,
+  }));
+  return extra.length
+    ? [...groups, { section: "НЭМЭЛТ МОДУЛЬ", items: extra }]
+    : groups;
+}
+
+/** Section access comes from the user's effective modules (lib/modules.ts). */
+export function canVisitSection(user: Pick<SessionUser, "modules">, section: string) {
+  return canVisitSectionWith(new Set(user.modules), section);
 }
 
 const mobileQuery = "(max-width: 767px)";
@@ -371,7 +389,7 @@ async function loadSidebarMetrics(
 }
 
 export function ErpShell({
-  user,
+  user: sessionUser,
   children,
 }: {
   user: SessionUser;
@@ -380,8 +398,12 @@ export function ErpShell({
   const pathname = usePathname();
   const router = useRouter();
   const active = pathname.split("/")[2] || "dashboard";
+  const mode = useSyncExternalStore(subscribeMode, readMode, () => "admin" as WorkspaceMode);
+  const isAdmin = sessionUser.role === "ADMIN";
+  const uiRole = modeRole(sessionUser.role, mode, Boolean(sessionUser.doctorId));
+  const user: SessionUser = { ...sessionUser, role: uiRole, actualRole: sessionUser.role };
   const doctorWorkspace = user.role === "DOCTOR";
-  const roleNavigation = getRoleNavigation(user.role);
+  const roleNavigation = navigationFor(user);
   const activeTitle = roleNavigation
     .flatMap((g) => g.items)
     .find((i) => i.id === active)?.label;
@@ -592,6 +614,40 @@ export function ErpShell({
               </span>
               <span className="sidebar-role-code">{user.role}</span>
             </div>
+            {isAdmin && (
+              <div className="sidebar-mode-switch" role="radiogroup" aria-label="Ажлын горим">
+                {(
+                  [
+                    ["admin", "Админ"],
+                    ["doctor", "Эмч"],
+                    ["reception", "Ресепшн"],
+                  ] as const
+                ).map(([value, label]) => {
+                  const disabled = value === "doctor" && !sessionUser.doctorId;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      disabled={disabled}
+                      title={
+                        disabled
+                          ? "Профайл дээрээ «Эмчээр бас ажилладаг»-ийг идэвхжүүлнэ үү."
+                          : `${label} горим (зөвхөн харагдац; эрх өөрчлөгдөхгүй)`
+                      }
+                      className={mode === value ? "is-active" : ""}
+                      onClick={() => {
+                        setStoredMode(value);
+                        router.push("/erp");
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <button
               type="button"
               className="sidebar-search"

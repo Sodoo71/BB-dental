@@ -56,6 +56,7 @@ import DoctorHome from "./doctor-home";
 import RosterCalendar from "./roster-calendar";
 import { patientAge } from "@/lib/patient-demographics";
 import { GENERAL_APPOINTMENT_LABEL, serviceLabel } from "@/lib/booking-rules";
+import { doctorStatusTransitions } from "@/lib/appointment-rules";
 import ScheduleForm from "./schedule-form";
 import DoctorDetail from "./doctor-detail";
 import SettingsPanel from "./settings-panel";
@@ -485,9 +486,13 @@ export function ErpWorkspace() {
 
 function WorkspaceSection({ module }: { module: string }) {
   const user = useUser();
-  if (!canVisitSection(user.role, module))
+  if (!canVisitSection(user, module))
     return <Feedback>Энэ хэсэгт хандах эрхгүй байна.</Feedback>;
-  if (user.role === "RECEPTION") return <Suspense fallback={<BrandLoader />}><ReceptionWorkspace module={module} /></Suspense>;
+  // Front-desk pages run in the reception workspace, also for an admin
+  // covering reception (reception mode, or opening those pages directly).
+  const frontDeskOnly = ["visits", "transactions", "receivables", "notifications"];
+  if (user.role === "RECEPTION" || frontDeskOnly.includes(module))
+    return <Suspense fallback={<BrandLoader />}><ReceptionWorkspace module={module} /></Suspense>;
   if (user.role === "DOCTOR" && module === "dashboard") return <DoctorHome />;
   if (module === "profile") return <Profile />;
   if (module === "users") return <Employees />;
@@ -595,6 +600,9 @@ function WorkspaceData({ module }: { module: string }) {
       month,
     });
     if (status) q.set("status", status);
+    // Doctor mode (incl. an admin who also works as a doctor): own data only.
+    if (user.role === "DOCTOR" && ["calendar", "appointments", "dashboard"].includes(module))
+      q.set("doctorId", "me");
     if (module === "reports" && reportService)
       q.set("serviceId", reportService);
     if (module === "calendar") {
@@ -1171,7 +1179,8 @@ function WorkspaceData({ module }: { module: string }) {
                             aria-label={`${item.name || item.patient?.name || item.id} · үйлдлүүд`}
                             aria-busy={pendingRowId === item.id || undefined}
                           >
-                            {["appointments"].includes(module) && (
+                            {(module === "appointments" ||
+                              (module === "calendar" && user.role === "DOCTOR")) && (
                               <>
                                 <select
                                   disabled={!!pendingRowId}
@@ -1184,13 +1193,18 @@ function WorkspaceData({ module }: { module: string }) {
                                     changeStatus(item, e.target.value)
                                   }
                                 >
-                                  {Object.entries(statusNames).map(
-                                    ([value, label]) => (
+                                  {Object.entries(statusNames)
+                                    .filter(
+                                      ([value]) =>
+                                        user.role !== "DOCTOR" ||
+                                        value === item.status ||
+                                        doctorStatusTransitions[String(item.status)]?.includes(value),
+                                    )
+                                    .map(([value, label]) => (
                                       <option value={value} key={value}>
                                         {label}
                                       </option>
-                                    ),
-                                  )}
+                                    ))}
                                 </select>
                                 {user.role !== "DOCTOR" && (
                                   <button
@@ -1213,6 +1227,38 @@ function WorkspaceData({ module }: { module: string }) {
                                     <CalendarDays size={17} />
                                   </button>
                                 )}
+                              </>
+                            )}
+                            {module === "calendar" && user.role === "DOCTOR" && (
+                              <>
+                                <button
+                                  title="Цаг шилжүүлэх"
+                                  aria-label={`Цаг шилжүүлэх · ${item.patient?.name || item.id}`}
+                                  disabled={["COMPLETED", "CANCELLED", "NO_SHOW"].includes(String(item.status))}
+                                  onClick={() =>
+                                    setForm({
+                                      resource: "reschedule",
+                                      initial: {
+                                        id: item.id,
+                                        patientId: item.patientId,
+                                        name: item.patient?.name,
+                                        phone: item.patient?.phone,
+                                        doctorId: item.doctorId,
+                                        serviceId: item.serviceId,
+                                        date: item.date,
+                                      },
+                                    })
+                                  }
+                                >
+                                  <Pencil size={16} />
+                                </button>
+                                <button
+                                  title="Тэмдэглэл"
+                                  aria-label={`Тэмдэглэл нэмэх · ${item.patient?.name || item.id}`}
+                                  onClick={() => setForm({ resource: "appointment-note", item })}
+                                >
+                                  <FileText size={16} />
+                                </button>
                               </>
                             )}
                             {module === "appointments" &&
@@ -1595,6 +1641,20 @@ function WorkspaceData({ module }: { module: string }) {
               initial={form.initial}
               onCancel={() => setForm(null)}
               onSaved={saved}
+            />
+          ) : form.resource === "appointment-note" && form.item ? (
+            <EntityForm
+              fields={[{ key: "note", label: "Тэмдэглэл", type: "textarea" }]}
+              initial={{ note: form.item.note || "" }}
+              onCancel={() => setForm(null)}
+              submitLabel="Тэмдэглэл хадгалах"
+              onSubmit={async (values) => {
+                await api(`/api/erp/appointments/${form.item!.id}`, "PATCH", {
+                  status: form.item!.status,
+                  note: String(values.note || "").slice(0, 2000),
+                });
+                saved();
+              }}
             />
           ) : form.resource === "treatments" ? (
             <TreatmentFormModal

@@ -540,6 +540,14 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                       >
                         Цуцлах
                       </button>
+                      {a.status === "PENDING" && (
+                        <button
+                          className="danger-link"
+                          onClick={() => setModal({ kind: "delete-appointment", item: a })}
+                        >
+                          Устгах
+                        </button>
+                      )}
                     </>
                   )}
                   <button
@@ -1439,6 +1447,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               cancel: "Захиалга цуцлах",
               "check-in": "Өвчтөний мэдээлэл шалгах",
               "walk-in": "Цаггүй өвчтөн бүртгэх",
+              "delete-appointment": "Цаг устгах",
               archive: "Өвчтөн архивлах",
               invoice: "Нэхэмжлэх үүсгэх",
               refund: "Буцаалтын хүсэлт",
@@ -1525,6 +1534,12 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
             </>
           )}
           {modal.kind === "walk-in" && (
+            <WalkInQuickSlot
+              doctors={options.data?.doctors ?? []}
+              onSaved={saved}
+            />
+          )}
+          {modal.kind === "walk-in" && (
             <EntityForm
               fields={[
                 {
@@ -1545,11 +1560,31 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                 },
               ]}
               onCancel={() => setModal(null)}
+              submitLabel="Цаггүйгээр дараалалд оруулах"
               onSubmit={async (v) => {
                 await api("/api/reception/check-in", "POST", v);
                 saved();
               }}
             />
+          )}
+          {modal.kind === "delete-appointment" && (
+            <>
+              <p>
+                {modal.item?.patient?.name} · {modal.item?.date}{" "}
+                {modal.item?.startTime} — баталгаажаагүй цагийг бүрмөсөн
+                устгах уу? Баталгаажсан цагийг «Цуцлах»-аар хаана.
+              </p>
+              <EntityForm
+                fields={[]}
+                destructive
+                onCancel={() => setModal(null)}
+                submitLabel="Устгах"
+                onSubmit={async () => {
+                  await api(`/api/erp/appointments/${modal.item!.id}`, "DELETE");
+                  saved();
+                }}
+              />
+            </>
           )}
           {["cancel", "archive", "queue-cancel"].includes(modal.kind) && (
             <>
@@ -2842,5 +2877,99 @@ function ReceptionAppointmentForm(
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Walk-in: suggests the nearest open general slot (any doctor or a chosen
+ * one); one click books it for the patient and checks them in.
+ */
+function WalkInQuickSlot({
+  doctors,
+  onSaved,
+}: {
+  doctors: Entity[];
+  onSaved: () => void;
+}) {
+  const [doctorId, setDoctorId] = useState("");
+  const [patientId, setPatientId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const suggestion = useResource<{
+    slot: { date: string; startTime: string; doctorId: string; doctorName: string } | null;
+  }>(`/api/reception/next-free-slot${doctorId ? `?doctorId=${doctorId}` : ""}`);
+  const slot = suggestion.data?.slot;
+  return (
+    <section className="walkin-quick" aria-label="Хамгийн ойрын сул цаг">
+      <h3>Шуурхай цаг</h3>
+      <div className="walkin-quick-fields">
+        <div>
+          <label htmlFor="walkin-patient">Өвчтөн</label>
+          <PatientPicker id="walkin-patient" value={patientId} onChange={setPatientId} />
+        </div>
+        <label>
+          Эмч
+          <select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
+            <option value="">Аль ч эмч</option>
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {suggestion.loading ? (
+        <p role="status">Сул цаг хайж байна…</p>
+      ) : suggestion.error ? (
+        <Feedback retry={suggestion.retry}>{suggestion.error}</Feedback>
+      ) : slot ? (
+        <p className="walkin-slot" role="status">
+          Хамгийн ойрын сул цаг: <strong>{slot.date} {slot.startTime}</strong> ·{" "}
+          {slot.doctorName}
+        </p>
+      ) : (
+        <p role="status">Ойрын өдрүүдэд сул цаг алга.</p>
+      )}
+      {error && <Feedback>{error}</Feedback>}
+      <button
+        type="button"
+        className="erp-primary"
+        disabled={busy || !slot || !patientId}
+        onClick={async () => {
+          if (!slot) return;
+          setBusy(true);
+          setError("");
+          try {
+            const patient = await api<Entity>(`/api/erp/patients/${patientId}`);
+            const created = await api<{ id: string }>("/api/erp/appointments", "POST", {
+              patientId,
+              name: patient.name,
+              phone: patient.phone,
+              doctorId: slot.doctorId,
+              date: slot.date,
+              startTime: slot.startTime,
+              note: "Цаггүй ирсэн",
+            });
+            if (slot.date === today())
+              await api("/api/reception/check-in", "POST", {
+                appointmentId: created.id,
+                patientId,
+                doctorId: slot.doctorId,
+              });
+            onSaved();
+          } catch (e) {
+            setError((e as Error).message);
+            suggestion.retry();
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {slot?.date === today() ? "Энэ цагт бүртгээд ирсэн болгох" : "Энэ цагт бүртгэх"}
+      </button>
+      <hr />
+      <p className="walkin-or">Эсвэл цаггүйгээр шууд дараалалд оруулах:</p>
+    </section>
   );
 }

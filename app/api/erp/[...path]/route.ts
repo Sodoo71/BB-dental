@@ -1,12 +1,19 @@
 import { autoConsumeTreatmentBOM } from "@/lib/bom";
 import { schedulePolicy, scheduleLockDays } from "@/lib/schedule-policy";
 import { appointmentDuration, serviceLabel } from "@/lib/booking-rules";
+import { syncDoctorLink } from "@/lib/staff-roles";
+import {
+  canDeleteAppointment,
+  doctorStatusTransitions,
+  receptionStatusTransitions,
+} from "@/lib/appointment-rules";
 import {
   saveLeave,
   removeLeave,
   saveWeek,
   reviewLeave,
   weekSchema,
+  submitWeekAsRequests,
 } from "@/lib/schedule-actions";
 import { ensureWorkCoverage } from "@/lib/work-schedule-server";
 import { createHash, randomBytes } from "node:crypto";
@@ -73,6 +80,17 @@ function ownDoctor(user: Actor, id: string) {
   if (user.role === "DOCTOR" && user.doctor?.id !== id)
     throw new ApiError(403, "Зөвхөн өөрийн хуваарийг өөрчилнө.");
 }
+/**
+ * Doctor filter for list views. A DOCTOR always sees only their own data.
+ * Others may ask for `doctorId=me` (an admin who also works as a doctor, in
+ * doctor mode) or a specific doctor id.
+ */
+function doctorFilter(user: Actor, q: URLSearchParams) {
+  if (user.role === "DOCTOR") return user.doctor?.id || "none";
+  const requested = q.get("doctorId");
+  if (requested === "me") return user.doctor?.id || "none";
+  return requested && /^[0-9a-f-]{36}$/i.test(requested) ? requested : undefined;
+}
 const patientWhere = patientScope;
 const userSelect = {
   id: true,
@@ -84,7 +102,7 @@ const userSelect = {
   approvedAt: true,
   role: true,
   active: true,
-  doctor: { select: { id: true, name: true } },
+  doctor: { select: { id: true, name: true, active: true } },
   createdAt: true,
 } as const;
 export async function GET(req: Request, ctx: Ctx) {
@@ -312,8 +330,12 @@ export async function GET(req: Request, ctx: Ctx) {
         }),
       });
     if (resource === "dashboard") {
-      if (user.role === "ADMIN") return json(await reportData(q));
-      if (user.role === "DOCTOR" && q.get("view") === "doctor-home") {
+      if (user.role === "ADMIN" && q.get("view") !== "doctor-home")
+        return json(await reportData(q));
+      if (
+        (user.role === "DOCTOR" || user.doctor) &&
+        q.get("view") === "doctor-home"
+      ) {
         const doctorId = user.doctor?.id || "none";
         const day = today();
         const [visits, upcoming] = await Promise.all([
@@ -377,11 +399,10 @@ export async function GET(req: Request, ctx: Ctx) {
       return json(await reportData(q));
     }
     if (resource === "appointments") {
+      const scopedDoctor = doctorFilter(user, q);
       const where: Prisma.AppointmentWhereInput = {
         date,
-        ...(user.role === "DOCTOR"
-          ? { doctorId: user.doctor?.id || "none" }
-          : {}),
+        ...(scopedDoctor ? { doctorId: scopedDoctor } : {}),
         ...(q.get("status")
           ? {
               status: z
@@ -714,6 +735,12 @@ export async function POST(req: Request, ctx: Ctx) {
     const [resource, id] = (await ctx.params).path;
     if (user.role === "RECEPTION" && !["appointments", "reschedule", "patients"].includes(resource))
       throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
+    if (
+      user.role === "DOCTOR" &&
+      resource === "reschedule" &&
+      !id
+    )
+      throw new ApiError(400, "Захиалгын ID шаардлагатай.");
     const input = await body(req);
     if (resource === "services-bulk") {
       // Inline / bulk edits from the admin service manager.
@@ -737,6 +764,24 @@ export async function POST(req: Request, ctx: Ctx) {
       });
       await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
       return json({ updated });
+    }
+    if (resource === "my-week") {
+      // A doctor (or an admin who also works as a doctor) submits their own
+      // weekly hours as dated requests that follow scheduleLockDays.
+      if (!user.doctor) throw new ApiError(403, "Эмчийн профайл холбогдоогүй байна.");
+      const data = z
+        .object({
+          days: weekSchema.shape.days,
+          weeks: z.coerce.number().int().min(1).max(8).default(4),
+        })
+        .parse(input);
+      const result = await submitWeekAsRequests(
+        data.days,
+        { ...user, doctor: user.doctor },
+        data.weeks,
+      );
+      await audit(user, "WEEK_HOURS_SUBMITTED", "leaves", user.doctor.id);
+      return json(result);
     }
     if (resource === "schedule-week") {
       permit(user, ["ADMIN"]);
@@ -1093,7 +1138,7 @@ export async function POST(req: Request, ctx: Ctx) {
       );
       result = transfer;
     } else if (resource === "reschedule") {
-      permit(user, staff);
+      permit(user, ["ADMIN", "RECEPTION", "DOCTOR"]);
       if (!id) throw new ApiError(400, "Захиалгын ID шаардлагатай.");
       const data = z
         .object({
@@ -1121,6 +1166,12 @@ export async function POST(req: Request, ctx: Ctx) {
             409,
             "Захиалга өөрчлөгдсөн байна. Дахин ачаална уу.",
           );
+        // A doctor may only move their own appointment, and only to themselves.
+        if (
+          user.role === "DOCTOR" &&
+          (current.doctorId !== user.doctor?.id || data.doctorId !== user.doctor?.id)
+        )
+          throw new ApiError(403, "Зөвхөн өөрийн цагийг шилжүүлнэ.");
         if (user.role === "RECEPTION" && await tx.queueEntry.findUnique({ where: { appointmentId: id } }))
           throw new ApiError(409, "Ирсэн өвчтөний цагийг шилжүүлэхгүй. Давтан цаг үүсгэнэ үү.");
         if (["COMPLETED", "CANCELLED", "NO_SHOW"].includes(current.status))
@@ -1190,7 +1241,7 @@ export async function POST(req: Request, ctx: Ctx) {
       result = await db.doctor.create({ data });
     } else if (resource === "users") {
       permit(user, ["ADMIN"]);
-      const { password, ...data } = v.userSchema.parse(input);
+      const { password, alsoDoctor, ...data } = v.userSchema.parse(input);
       result = await db.$transaction(async (tx) => {
         const u = await tx.user.create({
           data: {
@@ -1201,16 +1252,7 @@ export async function POST(req: Request, ctx: Ctx) {
             passwordHash: await hash(password, 12),
           },
         });
-        if (u.role === "DOCTOR")
-          await tx.doctor.create({
-            data: {
-              userId: u.id,
-              name: u.name,
-              specialty: "Шүдний эмч",
-              telegramChatId: u.telegramChatId,
-              active: u.active,
-            },
-          });
+        await syncDoctorLink(tx, { ...u, alsoDoctor });
         return u;
       });
     } else if (resource === "schedules") {
@@ -1368,7 +1410,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
           current.user &&
           (!current.user.active ||
             current.user.approvalStatus !== "APPROVED" ||
-            current.user.role !== "DOCTOR")
+            !["DOCTOR", "ADMIN"].includes(current.user.role))
         )
           throw new ApiError(
             400,
@@ -1427,34 +1469,21 @@ export async function PATCH(req: Request, ctx: Ctx) {
         }
         if (previous.approvalStatus !== "APPROVED" && data.active)
           throw new ApiError(400, "Эхлээд бүртгэлийг хянаж зөвшөөрнө үү.");
-        const { password, ...rest } = data;
-        await tx.user.update({
+        const { password, alsoDoctor, ...rest } = data;
+        const updated = await tx.user.update({
           where: { id },
           data: {
             ...rest,
             ...(password ? { passwordHash: await hash(password, 12) } : {}),
           },
         });
-        if (data.role === "DOCTOR")
-          await tx.doctor.upsert({
-            where: { userId: id },
-            create: {
-              userId: id,
-              name: data.name,
-              specialty: "Шүдний эмч",
-              telegramChatId: data.telegramChatId,
-              active: data.active,
-            },
-            update: {
-              telegramChatId: data.telegramChatId,
-              active: data.active,
-            },
-          });
-        if (data.role !== "DOCTOR" && previous.doctor)
-          await tx.doctor.update({
-            where: { id: previous.doctor.id },
-            data: { active: false, telegramChatId: data.telegramChatId },
-          });
+        // DOCTOR, or ADMIN who also works as a doctor, keeps an active Doctor
+        // record; otherwise it is deactivated (never deleted).
+        await syncDoctorLink(tx, {
+          ...updated,
+          alsoDoctor: alsoDoctor ?? (previous.role === "ADMIN" && Boolean(previous.doctor?.active)),
+        });
+        // Role, status or password changes take effect immediately.
         await tx.session.deleteMany({ where: { userId: id } });
       });
     } else if (resource === "schedules") {
@@ -1514,11 +1543,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
         await doctorLock(tx, current.doctorId);
         const a = await tx.appointment.findUniqueOrThrow({ where: { id } });
         if (user.role === "RECEPTION" && data.status !== a.status) {
-          const transitions: Record<string, string[]> = { PENDING: ["CONFIRMED", "CANCELLED", "NO_SHOW"], CONFIRMED: ["CANCELLED", "NO_SHOW"], ARRIVED: [], COMPLETED: [], CANCELLED: [], NO_SHOW: [] };
-          if (!transitions[a.status].includes(data.status)) throw new ApiError(409, "Захиалгын төлөв шилжих боломжгүй. Ирэлтийг check-in хэсгээр бүртгэнэ үү.");
+          if (!receptionStatusTransitions[a.status].includes(data.status)) throw new ApiError(409, "Захиалгын төлөв шилжих боломжгүй. Ирэлтийг check-in хэсгээр бүртгэнэ үү.");
         }
         if (user.role === "DOCTOR" && a.doctorId !== user.doctor?.id)
           throw new ApiError(403, "Өөр эмчийн захиалгыг өөрчлөх эрхгүй.");
+        if (
+          user.role === "DOCTOR" &&
+          data.status !== a.status &&
+          !doctorStatusTransitions[a.status].includes(data.status)
+        )
+          throw new ApiError(409, "Захиалгын төлөв шилжих боломжгүй.");
         if (
           ["CANCELLED", "NO_SHOW"].includes(a.status) &&
           !["CANCELLED", "NO_SHOW"].includes(data.status)
@@ -1593,8 +1627,34 @@ export async function DELETE(req: Request, ctx: Ctx) {
   return safe(async () => {
     sameOrigin(req);
     const user = await requireUser();
-    if (user.role === "RECEPTION") throw new ApiError(403, "Ресепшн бүртгэлийг устгах эрхгүй.");
     const [resource, id] = (await ctx.params).path;
+    if (resource === "appointments") {
+      // Only PENDING (unconfirmed) bookings may be deleted; others are
+      // cancelled so the history stays intact.
+      permit(user, ["ADMIN", "RECEPTION"]);
+      if (!id) throw new ApiError(400, "ID шаардлагатай.");
+      await db.$transaction(async (tx) => {
+        const current = await tx.appointment.findUniqueOrThrow({
+          where: { id },
+          include: {
+            _count: {
+              select: { payments: true, invoices: true, treatments: true, repeats: true },
+            },
+            queueEntry: { select: { id: true } },
+          },
+        });
+        await doctorLock(tx, current.doctorId);
+        if (!canDeleteAppointment(current.status, current._count, Boolean(current.queueEntry)))
+          throw new ApiError(
+            409,
+            "Зөвхөн баталгаажаагүй (хүлээгдэж буй) цагийг устгана. Бусдыг цуцална уу.",
+          );
+        await tx.appointment.delete({ where: { id } });
+      });
+      await audit(user, "DELETE", "appointments", id);
+      return json({ ok: true });
+    }
+    if (user.role === "RECEPTION") throw new ApiError(403, "Ресепшн бүртгэлийг устгах эрхгүй.");
     if (resource === "nurse-shifts") {
       permit(user, ["ADMIN"]);
       await db.nurseShift.delete({ where: { id } });

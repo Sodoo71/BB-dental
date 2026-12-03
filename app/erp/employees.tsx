@@ -441,7 +441,16 @@ export default function Employees() {
           )}
           <EntityForm
             fields={modalFields}
-            initial={modal.user as Record<string, unknown> | undefined}
+            initial={
+              modal.user
+                ? {
+                    ...(modal.user as Record<string, unknown>),
+                    alsoDoctor:
+                      modal.user.role === "ADMIN" &&
+                      Boolean((modal.user.doctor as { active?: boolean } | undefined)?.active),
+                  }
+                : undefined
+            }
             onCancel={() => setModal(null)}
             onSubmit={async (values) => {
               const target = modal.user;
@@ -456,7 +465,9 @@ export default function Employees() {
                   "POST",
                   values,
                 );
-              else if (target)
+              else if (target) {
+                if (values.alsoDoctor && (values.role ?? target.role) !== "ADMIN")
+                  throw new Error("«Эмчээр бас ажилладаг» нь зөвхөн Админ эрхэд хамаарна.");
                 await api(`/api/erp/users/${target.id}`, "PATCH", {
                   name: target.name,
                   phone: target.phone,
@@ -465,8 +476,13 @@ export default function Employees() {
                   role: target.role,
                   active: target.active,
                   ...values,
+                  alsoDoctor: (values.role ?? target.role) === "ADMIN" && Boolean(values.alsoDoctor),
                 });
-              else await api("/api/erp/users", "POST", values);
+              } else
+                await api("/api/erp/users", "POST", {
+                  ...values,
+                  alsoDoctor: values.role === "ADMIN" && Boolean(values.alsoDoctor),
+                });
               setModal(null);
               if (target?.id === actor.id) {
                 router.push("/login");

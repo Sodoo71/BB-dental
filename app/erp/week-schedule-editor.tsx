@@ -34,14 +34,32 @@ export default function WeekScheduleEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Doctors (and an admin in doctor mode) submit their own hours as dated
+  // requests that follow scheduleLockDays and admin approval.
+  const ownRequest = user.role === "DOCTOR";
+  const [result, setResult] = useState<{
+    from: string;
+    submitted: string[];
+    skipped: { date: string; reason: string }[];
+  } | null>(null);
   const close = useModalGuard(busy);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      await api("/api/erp/schedule-week", "POST", { doctorId, days });
-      onSaved();
+      if (ownRequest) {
+        const saved = await api<NonNullable<typeof result>>(
+          "/api/erp/my-week",
+          "POST",
+          { days, weeks: 4 },
+        );
+        setResult(saved);
+        if (!saved.skipped.length) onSaved();
+      } else {
+        await api("/api/erp/schedule-week", "POST", { doctorId, days });
+        onSaved();
+      }
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -70,10 +88,18 @@ export default function WeekScheduleEditor({
             ))}
           </select>
         </label>
-        <p>
-          Бүх долоо хоногт давтагдана. Ажиллахгүй гарагийг унтраана. Өмнөх
-          захиалгатай зөрчилдвөл бүх өөрчлөлт буцна.
-        </p>
+        {ownRequest ? (
+          <p>
+            Ирэх 4 долоо хоногийн ажлын цаг болон амралтын өдрийг хуваарь
+            хамгаалах хугацаанаас хойш хүсэлт болгон илгээнэ. Админ
+            баталгаажуулсны дараа хүчинтэй болно.
+          </p>
+        ) : (
+          <p>
+            Бүх долоо хоногт давтагдана. Ажиллахгүй гарагийг унтраана. Өмнөх
+            захиалгатай зөрчилдвөл бүх өөрчлөлт буцна.
+          </p>
+        )}
         <div className="week-presets">
           <button
             type="button"
@@ -165,6 +191,23 @@ export default function WeekScheduleEditor({
             {error}
           </p>
         )}
+        {result && (
+          <div role="status" className="week-result">
+            <p>
+              {result.from}-ээс эхлэн {result.submitted.length} өдрийн хүсэлт
+              илгээгдлээ.
+            </p>
+            {result.skipped.length > 0 && (
+              <ul>
+                {result.skipped.map((s) => (
+                  <li key={s.date}>
+                    {s.date}: {s.reason}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         <div className="form-actions">
           <button
             type="button"
@@ -174,7 +217,11 @@ export default function WeekScheduleEditor({
             Болих
           </button>
           <button className="erp-primary" disabled={!doctorId}>
-            {busy ? "Хадгалж байна…" : "Долоо хоногийг хадгалах"}
+            {busy
+              ? "Хадгалж байна…"
+              : ownRequest
+                ? "Хүсэлт илгээх"
+                : "Долоо хоногийг хадгалах"}
           </button>
         </div>
       </fieldset>

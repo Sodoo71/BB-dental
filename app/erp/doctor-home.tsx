@@ -81,11 +81,11 @@ export default function DoctorHome() {
   const daysInMonth = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate();
   const first = (asDate(month + "-01").getUTCDay() + 6) % 7;
   const summary = useResource<Summary>(
-    "/api/erp/dashboard?period=day&view=doctor-home",
+    "/api/erp/dashboard?period=day&view=doctor-home&doctorId=me",
     refresh,
   );
   const calendar = useResource<{ items: Visit[] }>(
-    "/api/erp/appointments?view=calendar&from=" +
+    "/api/erp/appointments?view=calendar&doctorId=me&from=" +
       month +
       "-01&to=" +
       month +

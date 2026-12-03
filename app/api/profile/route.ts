@@ -5,6 +5,7 @@ import { ApiError, body, json, safe, sameOrigin } from "@/lib/http";
 import { phoneSchema } from "@/lib/domain";
 import { emailSchema, telegramSchema } from "@/lib/validation";
 import { isCloudinaryImage } from "@/lib/cloudinary";
+import { syncDoctorLink } from "@/lib/staff-roles";
 const select = {
   id: true,
   name: true,
@@ -19,6 +20,7 @@ const select = {
       specialty: true,
       bio: true,
       imageUrl: true,
+      active: true,
     },
   },
 } as const;
@@ -37,6 +39,8 @@ const schema = z
         "Зургаа Cloudinary upload-аар оруулна уу.",
       )
       .optional(),
+    /** ADMIN only: «Эмчээр бас ажилладаг». */
+    alsoDoctor: z.boolean().optional(),
   })
   .strict();
 export async function GET() {
@@ -52,21 +56,28 @@ export async function PATCH(req: Request) {
     sameOrigin(req);
     const actor = await requireUser(["ADMIN", "DOCTOR"]);
     const data = schema.parse(await body(req));
-    const { specialty, bio, imageUrl, ...contact } = data;
-    if (
-      actor.role !== "DOCTOR" &&
-      [specialty, bio, imageUrl].some((v) => v !== undefined)
-    )
+    const { specialty, bio, imageUrl, alsoDoctor, ...contact } = data;
+    if (alsoDoctor !== undefined && actor.role !== "ADMIN")
+      throw new ApiError(403, "Зөвхөн админ өөрийгөө эмчээр тохируулна.");
+    const willBeDoctor =
+      actor.role === "DOCTOR" ||
+      (actor.role === "ADMIN" && (alsoDoctor ?? Boolean(actor.doctor)));
+    if (!willBeDoctor && [specialty, bio, imageUrl].some((v) => v !== undefined))
       throw new ApiError(403, "Эмчийн профайл өөрчлөх эрхгүй.");
     await db.$transaction(async (tx) => {
-      await tx.user.update({
+      const updated = await tx.user.update({
         where: { id: actor.id },
         data: { ...contact, email: contact.email || null },
       });
-      if (actor.role === "DOCTOR") {
-        if (!actor.doctor) throw new ApiError(404, "Эмчийн профайл олдсонгүй.");
+      if (actor.role === "ADMIN" && alsoDoctor !== undefined)
+        await syncDoctorLink(tx, { ...updated, alsoDoctor });
+      const doctor = willBeDoctor
+        ? await tx.doctor.findUnique({ where: { userId: actor.id } })
+        : null;
+      if (willBeDoctor) {
+        if (!doctor) throw new ApiError(404, "Эмчийн профайл олдсонгүй.");
         await tx.doctor.update({
-          where: { id: actor.doctor.id },
+          where: { id: doctor.id },
           data: {
             name: contact.name,
             telegramChatId: contact.telegramChatId,

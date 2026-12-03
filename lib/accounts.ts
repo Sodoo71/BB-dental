@@ -4,6 +4,10 @@ import { z } from "zod";
 import { db } from "./db";
 import { digest } from "./auth";
 import { ApiError } from "./http";
+import {
+  parseRegistrationPolicy,
+  registrationOutcome,
+} from "./registration-policy";
 import { registrationSchema, resetPasswordSchema } from "./validation";
 import { sendResetEmail, ensureMailConfigured } from "./mail";
 import {
@@ -19,11 +23,15 @@ export async function registerAccount(
     // The same lock serializes first-account registration, admin changes and seed.
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('bb-users'))::text AS locked`;
     const first = (await tx.user.count()) === 0;
-    const policy = await tx.setting.findUnique({
-      where: { key: "autoApproveDoctors" },
+    const setting = await tx.setting.findUnique({
+      where: { key: "autoApproveRegistrations" },
     });
-    const approved =
-      first || (data.requestedRole === "DOCTOR" && policy?.value === "true");
+    const outcome = registrationOutcome(
+      parseRegistrationPolicy(setting?.value),
+      data.requestedRole,
+      first,
+    );
+    const approved = outcome.approved;
     const user = await tx.user.create({
       data: {
         name: data.name,
@@ -31,7 +39,7 @@ export async function registerAccount(
         phone: data.phone,
         telegramChatId: data.telegramChatId,
         passwordHash,
-        role: first ? "ADMIN" : data.requestedRole,
+        role: outcome.role,
         active: approved,
         approvalStatus: approved ? "APPROVED" : "PENDING",
         approvedAt: approved ? new Date() : null,
@@ -54,7 +62,7 @@ export async function registerAccount(
         action: first
           ? "FIRST_ADMIN_REGISTERED"
           : approved
-            ? "DOCTOR_AUTO_APPROVED"
+            ? "REGISTRATION_AUTO_APPROVED"
             : "REGISTRATION_PENDING",
         entity: "users",
         entityId: user.id,

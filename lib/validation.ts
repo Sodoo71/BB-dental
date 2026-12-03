@@ -102,6 +102,8 @@ export const userSchema = z.object({
   role: z.enum(roles),
   password: passwordSchema,
   active: z.boolean().default(true),
+  /** ADMIN only: also works as a doctor (bookable, schedule, Telegram). */
+  alsoDoctor: z.boolean().optional(),
 });
 export const registrationSchema = z
   .object({

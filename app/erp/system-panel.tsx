@@ -3,6 +3,12 @@ import { useMessage } from "./ui";
 import { useState } from "react";
 import { Activity, Download, Save } from "lucide-react";
 import { api, Feedback, LoadingSkeleton, useResource, type Entity } from "./ui";
+import {
+  REGISTRATION_POLICIES,
+  parseRegistrationPolicy,
+  registrationPolicyNames,
+  type RegistrationPolicy,
+} from "@/lib/registration-policy";
 
 type Health = {
   status: string;
@@ -12,7 +18,7 @@ type Health = {
 };
 export default function SystemPanel() {
   const [health, setHealth] = useState<Health | null>(null);
-  const [autoApprove, setAutoApprove] = useState(false);
+  const [autoApprove, setAutoApprove] = useState<RegistrationPolicy>("none");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,8 +31,9 @@ export default function SystemPanel() {
   } = useResource<{ items: Entity[] }>("/api/erp/settings");
   const policy = loaded
     ? autoApprove
-    : !!settings?.items.some(
-        (s) => s.key === "autoApproveDoctors" && s.value === "true",
+    : parseRegistrationPolicy(
+        settings?.items.find((s) => s.key === "autoApproveRegistrations")
+          ?.value,
       );
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -63,28 +70,35 @@ export default function SystemPanel() {
       <section className="settings-section">
         <h2>Бүртгэлийн бодлого</h2>
         <p>
-          Идэвхжүүлбэл шинээр бүртгүүлсэн эмч шууд нэвтэрнэ. Ресепшний
-          бүртгэлийг админ хянана. Өмнөх хүлээгдэж буй бүртгэлүүдэд нөлөөлөхгүй.
+          Шинэ бүртгэл анхдагчаар «Хүлээгдэж буй» төлөвтэй үүсч, админ
+          зөвшөөрсний дараа нэвтэрнэ. Өмнөх хүлээгдэж буй бүртгэлүүдэд
+          нөлөөлөхгүй.
         </p>
-        <label className="system-policy">
-          <input
-            type="checkbox"
-            checked={policy}
-            disabled={loading || busy}
-            onChange={(e) => {
-              setLoaded(true);
-              setAutoApprove(e.target.checked);
-            }}
-          />
-          Шинэ эмчийн бүртгэлийг автоматаар зөвшөөрөх
-        </label>
+        <fieldset className="system-policy" disabled={loading || busy}>
+          <legend>Автоматаар зөвшөөрөх</legend>
+          {REGISTRATION_POLICIES.map((value) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="registration-policy"
+                value={value}
+                checked={policy === value}
+                onChange={() => {
+                  setLoaded(true);
+                  setAutoApprove(value);
+                }}
+              />
+              {registrationPolicyNames[value]}
+            </label>
+          ))}
+        </fieldset>
         <button
           className="erp-primary"
           disabled={loading || busy}
           onClick={() =>
             perform(async () => {
-              await api("/api/erp/settings/autoApproveDoctors", "PATCH", {
-                value: String(policy),
+              await api("/api/erp/settings/autoApproveRegistrations", "PATCH", {
+                value: policy,
               });
               setMessage("Бүртгэлийн бодлого хадгалагдлаа.");
             })

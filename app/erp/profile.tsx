@@ -21,7 +21,7 @@ export default function Profile() {
   const [savedProfile, setProfile] = useState<Entity | null>(null),
     [error, setError] = useState(""),
     [message, setMessage] = useMessage();
-  const allowed = actor.role === "ADMIN" || actor.role === "DOCTOR";
+  const allowed = ["ADMIN", "DOCTOR"].includes(actor.actualRole ?? actor.role);
   const [telegramBusy, setTelegramBusy] = useState(false);
   const [telegramLink, setTelegramLink] = useState("");
   async function telegram(action: "link" | "test") {
@@ -53,6 +53,10 @@ export default function Profile() {
     retry,
   } = useResource<Entity>(allowed ? "/api/profile" : null);
   const profile = savedProfile || response;
+  const realRole = actor.actualRole ?? actor.role;
+  const doctorProfile =
+    realRole === "DOCTOR" ||
+    (realRole === "ADMIN" && Boolean((profile?.doctor as { active?: boolean } | undefined)?.active));
   const fields: Field[] = [
     { key: "name", label: "Овог нэр", required: true },
     { key: "phone", label: "Утас", type: "tel", required: true },
@@ -62,7 +66,17 @@ export default function Profile() {
       label: "Telegram Chat ID (заавал биш)",
       hint: "Bot дээр Start дарсан хувийн Chat ID.",
     },
-    ...(actor.role === "DOCTOR"
+    ...(realRole === "ADMIN"
+      ? [
+          {
+            key: "alsoDoctor",
+            label: "Эмчээр бас ажилладаг",
+            type: "checkbox" as const,
+            hint: "Идэвхжүүлбэл нийтийн цаг захиалга, хуваарь, Telegram мэдэгдэл танд ажиллаж, «Эмч» горим нээгдэнэ.",
+          },
+        ]
+      : []),
+    ...(doctorProfile
       ? [
           { key: "specialty", label: "Мэргэжил", required: true },
           {
@@ -160,7 +174,7 @@ export default function Profile() {
                   </p>
                 )}
               </div>
-              {actor.role === "DOCTOR" && (
+              {doctorProfile && (
                 <small>
                   Профайлд оруулсан нэр, мэргэжил, зураг, танилцуулга
                   үйлчлүүлэгчид харагдана.
@@ -178,15 +192,24 @@ export default function Profile() {
                   specialty: profile.doctor?.specialty || "Шүдний эмч",
                   bio: profile.doctor?.bio || "",
                   imageUrl: profile.doctor?.imageUrl || "",
+                  alsoDoctor: doctorProfile && realRole === "ADMIN",
                 }}
                 onCancel={() => router.push("/erp")}
                 submitLabel="Профайл хадгалах"
                 onSubmit={async (data) => {
                   setMessage("");
+                  const { alsoDoctor, ...rest } = data;
+                  const payload: Record<string, unknown> = { ...rest };
+                  if (realRole === "ADMIN") payload.alsoDoctor = Boolean(alsoDoctor);
+                  if (!doctorProfile) {
+                    delete payload.specialty;
+                    delete payload.bio;
+                    delete payload.imageUrl;
+                  }
                   const result = await api<Entity>(
                     "/api/profile",
                     "PATCH",
-                    data,
+                    payload,
                   );
                   setProfile(result);
                   setMessage("Профайл шинэчлэгдлээ.");

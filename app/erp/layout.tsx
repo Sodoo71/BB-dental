@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { ErpShell } from "./shell";
+import { effectiveModules } from "@/lib/modules";
 import "./doctor-home.css";
 async function Protected({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
@@ -16,6 +17,7 @@ async function Protected({ children }: { children: React.ReactNode }) {
         role: user.role,
         doctorId: user.doctor?.id,
         imageUrl: user.doctor?.imageUrl,
+        modules: [...effectiveModules(user.role)],
       }}
     >
       {children}

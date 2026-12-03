@@ -8,6 +8,7 @@ import { dateSchema, moneySchema, today, methodNames, nowTime } from "./domain";
 import { defaultMethodIds } from "./payment-methods";
 import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
+import { earliestAvailability } from "./availability-suggestions";
 import {
   byAllocationIndex,
   invoiceAddItemsSchema,
@@ -60,8 +61,10 @@ async function priceInvoiceItems(
   }
   return items;
 }
+/** Reception work: RECEPTION, and ADMIN (who may cover the front desk). */
+export const RECEPTION_ROLES = ["RECEPTION", "ADMIN"] as const;
 export function receptionOnly(actor: Pick<Actor, "role">) {
-  if (actor.role !== "RECEPTION")
+  if (!(RECEPTION_ROLES as readonly string[]).includes(actor.role))
     throw new ApiError(403, "Зөвхөн ресепшн хандах эрхтэй.");
 }
 const invoiceInclude = {
@@ -668,6 +671,16 @@ export async function receptionData(
       include: invoiceInclude,
     });
     return { ...i, ...invoiceBalance(i) };
+  }
+  if (resource === "next-free-slot") {
+    // Walk-in helper: the nearest open general-appointment time (today first).
+    const doctorId = q.get("doctorId");
+    const items = await earliestAvailability(
+      null,
+      doctorId ? z.string().uuid().parse(doctorId) : undefined,
+      today(),
+    );
+    return { slot: items[0] ?? null, options: items.slice(0, 6) };
   }
   if (resource === "unbilled-visits") {
     // Visits that happened (arrived/completed) but have no invoice yet, so

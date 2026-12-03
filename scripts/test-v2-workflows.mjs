@@ -552,8 +552,10 @@ try {
   await prisma.setting.delete({ where: { key: "scheduleLockDays" } });
   await removeLeave(outsideRequest.id, actor);
 
-  await prisma.setting.create({
-    data: { key: "autoApproveDoctors", value: "true" },
+  await prisma.setting.upsert({
+    where: { key: "autoApproveRegistrations" },
+    create: { key: "autoApproveRegistrations", value: "doctors" },
+    update: { value: "doctors" },
   });
   const registration = {
     name: "Auto Doctor",
