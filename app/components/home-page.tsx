@@ -121,7 +121,13 @@ export default function HomePage() {
 
       <main>
         {/* 2. Hero: Headline + Actions + Trust Badges */}
-        <Hero clinicName={clinic.clinicName} clinicPhone={contactPhone} />
+        <Hero
+          clinicName={clinic.clinicName}
+          clinicPhone={contactPhone}
+          title={clinic.heroTitle}
+          subtitle={clinic.heroSubtitle}
+          imageUrl={clinic.heroImageUrl}
+        />
 
         {/* 3. Inline Quick Booking */}
         <InlineQuickBooking />

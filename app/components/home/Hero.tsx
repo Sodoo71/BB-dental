@@ -5,12 +5,23 @@ import { ArrowUpRight, Phone, CheckCircle2 } from "lucide-react";
 import { ClinicLogo } from "../clinic-branding";
 import "./hero.css";
 
+export const DEFAULT_HERO_TITLE = "Өвдөлтгүй, тухтай шүдний тусламж үйлчилгээ";
+export const DEFAULT_HERO_SUBTITLE =
+  "Орчин үеийн дэвшилтэт тоног төхөөрөмж, 10+ жилийн туршлагатай мэргэжлийн эмч нарын баг таны гэр бүлд эрүүл, өөртөө итгэлтэй инээмсэглэлийг бэлэглэнэ.";
+
+/** Home hero. Title, text and image are edited by the admin (Нүүр хуудас). */
 export default function Hero({
   clinicName = "BB Dental Clinic",
   clinicPhone = "9596-3531",
+  title,
+  subtitle,
+  imageUrl,
 }: {
   clinicName?: string;
   clinicPhone?: string;
+  title?: string;
+  subtitle?: string;
+  imageUrl?: string;
 }) {
   const tel = `tel:+976${clinicPhone.replace(/\D/g, "").replace(/^976/, "")}`;
 
@@ -27,11 +38,8 @@ export default function Hero({
       <div className="bloom-hero-feature">
         <div className="bloom-hero-copy">
           <p className="eyebrow">{clinicName} · Шүдний эмнэлэг</p>
-          <h2>Өвдөлтгүй, тухтай шүдний тусламж үйлчилгээ</h2>
-          <p>
-            Орчин үеийн дэвшилтэт тоног төхөөрөмж, 10+ жилийн туршлагатай мэргэжлийн
-            эмч нарын баг таны гэр бүлд эрүүл, өөртөө итгэлтэй инээмсэглэлийг бэлэглэнэ.
-          </p>
+          <h1 className="bloom-hero-title">{title || DEFAULT_HERO_TITLE}</h1>
+          <p>{subtitle || DEFAULT_HERO_SUBTITLE}</p>
 
           <div className="bloom-hero-actions">
             <Link href="/booking" className="bloom-book hero-btn-primary">
@@ -56,13 +64,26 @@ export default function Hero({
         </div>
 
         <div className="bloom-hero-emblem">
-          <ClinicLogo
-            width={320}
-            height={320}
-            alt={`${clinicName} лого`}
-            className="hero-logo"
-            preload
-          />
+          {imageUrl ? (
+            // Cloudinary image chosen in admin settings.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={imageUrl}
+              alt={clinicName}
+              className="hero-image"
+              width={560}
+              height={420}
+              fetchPriority="high"
+            />
+          ) : (
+            <ClinicLogo
+              width={320}
+              height={320}
+              alt={`${clinicName} лого`}
+              className="hero-logo"
+              preload
+            />
+          )}
         </div>
       </div>
     </section>

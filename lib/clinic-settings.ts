@@ -3,6 +3,7 @@ import { ApiError } from "./http";
 import { isCloudinaryImage } from "./cloudinary";
 import { validDuration } from "./tariff-import";
 import { REGISTRATION_POLICIES } from "./registration-policy";
+import { parseFeaturedServiceIds } from "./featured-services";
 export const publicSettingKeys = [
   "clinicName",
   "phone",
@@ -19,6 +20,11 @@ export const publicSettingKeys = [
   "facebookUrl",
   "instagramUrl",
   "generalAppointmentMinutes",
+  // Home page CMS
+  "heroTitle",
+  "heroSubtitle",
+  "heroImageUrl",
+  "featuredServiceIds",
 ] as const;
 export const editableSettingKeys = [
   ...publicSettingKeys,
@@ -49,6 +55,19 @@ export function settingValue(key: string, value: string) {
       .parse(result);
   if (key === "logoUrl" && result && !isCloudinaryImage(result))
     throw new ApiError(400, "Логог Cloudinary upload-аар оруулна уу.");
+  if (key === "heroImageUrl" && result && !isCloudinaryImage(result))
+    throw new ApiError(400, "Нүүр зургийг Cloudinary upload-аар оруулна уу.");
+  if (key === "heroTitle" && result.length > 160)
+    throw new ApiError(400, "Гарчиг 160 тэмдэгтээс ихгүй.");
+  if (key === "heroSubtitle" && result.length > 600)
+    throw new ApiError(400, "Тайлбар 600 тэмдэгтээс ихгүй.");
+  if (key === "featuredServiceIds") {
+    try {
+      result = JSON.stringify(parseFeaturedServiceIds(result, true));
+    } catch (error) {
+      throw new ApiError(400, (error as Error).message);
+    }
+  }
   return result;
 }
 export const clinicBatchSchema = z
@@ -58,3 +77,4 @@ export const clinicBatchSchema = z
     ),
   )
   .strict();
+

@@ -168,7 +168,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Эмчийн профайл, нийтийн хуудсанд харагдах байдал.",
     defaultRoles: ["ADMIN"],
     sections: ["doctors"],
-    erp: ["doctors", "doctor-detail"],
+    erp: ["doctors", "doctor-detail", "doctors-order"],
     reception: [],
   },
   {

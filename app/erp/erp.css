@@ -6374,3 +6374,49 @@ body:has(.auth-portal) .theme-switcher {
   align-items: center;
   gap: 8px;
 }
+
+/* Home page CMS */
+.featured-order {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.featured-order li > span:first-child small {
+  color: #64748b;
+}
+.featured-order li {
+  padding: 4px 0;
+}
+.featured-order li {
+  display: list-item;
+}
+.featured-order li > span {
+  vertical-align: middle;
+}
+.order-buttons {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 10px;
+}
+.order-buttons button:not(.link-button) {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--erp-border, #d6dde1);
+  background: #fff;
+  cursor: pointer;
+}
+.order-buttons button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.featured-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+}

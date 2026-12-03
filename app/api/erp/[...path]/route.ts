@@ -804,6 +804,18 @@ export async function POST(req: Request, ctx: Ctx) {
       await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
       return json({ updated });
     }
+    if (resource === "doctors-order") {
+      // Public display order of doctors (home page and booking).
+      permit(user, resource, ["ADMIN"]);
+      const { ids } = z.object({ ids: z.array(z.string().uuid()).min(1).max(200) }).parse(input);
+      await db.$transaction(
+        ids.map((doctorId, index) =>
+          db.doctor.update({ where: { id: doctorId }, data: { sortOrder: index } }),
+        ),
+      );
+      await audit(user, "DOCTORS_REORDERED", "doctors", `${ids.length} items`);
+      return json({ ok: true });
+    }
     if (resource === "user-modules") {
       if (user.role !== "ADMIN") throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
       if (!id) throw new ApiError(400, "Ажилтан сонгоно уу.");

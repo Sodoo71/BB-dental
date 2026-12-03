@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useMessage } from "./ui";
 import BrandLoader from "../components/brand-loader";
 import { useClinicBranding } from "../components/clinic-branding";
@@ -24,6 +25,7 @@ import {
 import ImageUpload from "../components/image-upload";
 import PasswordInput from "../components/password-input";
 import SystemPanel from "./system-panel";
+import { DoctorOrder, HomepageCms } from "./homepage-cms";
 import PaymentMethodSettings from "./payment-method-settings";
 import { api, Feedback, useResource, type Entity } from "./ui";
 import { useUser } from "./shell";
@@ -46,6 +48,10 @@ const defaults: Record<string, string> = {
   instagramUrl: "",
   logoUrl: "",
   generalAppointmentMinutes: "30",
+  heroTitle: "",
+  heroSubtitle: "",
+  heroImageUrl: "",
+  featuredServiceIds: "[]",
 };
 type TelegramStatus = {
   configured: boolean;
@@ -153,12 +159,11 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
       </div>
       <div className="settings-navigation">
         {[
-          ["clinic", "Эмнэлэг ба footer", Globe],
-          ["branding", "Лого ба тайлан", ImageIcon],
+          ["clinic", "Эмнэлгийн мэдээлэл", Globe],
+          ["homepage", "Нүүр хуудас", ImageIcon],
+          ["access", "Бүртгэл ба эрх", ShieldCheck],
           ["telegram", "Telegram", Send],
-          ["payments", "Төлбөрийн хэлбэр", CreditCard],
-          ["tariff", "Үнийн тариф (Excel)", FileSpreadsheet],
-          ["system", "Систем ба бүртгэл", ShieldCheck],
+          ["system", "Систем", CreditCard],
         ].map(([key, label, Icon]) => {
           const I = Icon as typeof Globe;
           return (
@@ -187,17 +192,56 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
           {message}
         </div>
       )}
-      {tab === "payments" ? (
-        <PaymentMethodSettings />
-      ) : tab === "telegram" ? (
+      {tab === "telegram" ? (
         <TelegramPanel onMessage={setMessage} />
-      ) : tab === "tariff" ? (
-        <TariffPanel onMessage={setMessage} />
       ) : tab === "system" ? (
-        <SystemPanel />
+        <>
+          <SystemPanel section="system" />
+          <PaymentMethodSettings />
+          <TariffPanel onMessage={setMessage} />
+        </>
+      ) : tab === "access" ? (
+        <>
+          <SystemPanel section="access" />
+          <section className="settings-section">
+            <h2>Ажилтан ба модулийн эрх</h2>
+            <p>
+              Ажилтан бүрийн role болон модулийн эрхийг (анхдагч + өөрчлөлт)
+              «Ажилтан» хуудаснаас удирдана. Өөрчлөлт бүр аудитын бүртгэлд
+              хадгалагдана.
+            </p>
+            <Link className="erp-secondary" href="/erp/users">
+              Ажилтан, модулийн эрх нээх
+            </Link>
+          </section>
+        </>
       ) : (
+        <>
         <form className="settings-editor" onSubmit={save}>
-          {tab === "branding" ? (
+          {tab === "clinic" ? (
+            <div className="settings-editor-main">
+                <section className="settings-section">
+                  <div className="settings-section-heading">
+                    <span>
+                      <Globe size={22} />
+                    </span>
+                    <div>
+                      <h2>Холбоо барих мэдээлэл</h2>
+                      <p>Нүүр хуудас, footer болон PDF-д харагдана.</p>
+                    </div>
+                  </div>
+                  <div className="settings-fields">
+                    {field("clinicName", "Эмнэлгийн нэр")}
+                    {field("phone", "Холбоо барих утас")}
+                    {field("email", "Холбоо барих имэйл")}
+                    {field("hours", "Ажиллах цаг", true)}
+                    {field("address", "Эмнэлгийн хаяг", true)}
+                    {field(
+                      "generalAppointmentMinutes",
+                      "Ерөнхий үзлэгийн цагийн хугацаа (минут, 5–480)",
+                    )}
+                  </div>
+                </section>
             <section className="settings-section">
               <div className="settings-section-heading">
                 <span>
@@ -225,31 +269,15 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
                 {field("reportTitle", "Тайлангийн гарчиг")}
               </div>
             </section>
+            </div>
           ) : (
             <>
               <div className="settings-editor-main">
-                <section className="settings-section">
-                  <div className="settings-section-heading">
-                    <span>
-                      <Globe size={22} />
-                    </span>
-                    <div>
-                      <h2>Холбоо барих мэдээлэл</h2>
-                      <p>Нүүр хуудас, footer болон PDF-д харагдана.</p>
-                    </div>
-                  </div>
-                  <div className="settings-fields">
-                    {field("clinicName", "Эмнэлгийн нэр")}
-                    {field("phone", "Холбоо барих утас")}
-                    {field("email", "Холбоо барих имэйл")}
-                    {field("hours", "Ажиллах цаг", true)}
-                    {field("address", "Эмнэлгийн хаяг", true)}
-                    {field(
-                      "generalAppointmentMinutes",
-                      "Ерөнхий үзлэгийн цагийн хугацаа (минут, 5–480)",
-                    )}
-                  </div>
-                </section>
+                <HomepageCms
+                  values={values}
+                  setValues={setValues}
+                  field={field}
+                />
                 <section className="settings-section">
                   <div className="settings-section-heading">
                     <span>
@@ -314,6 +342,8 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
             </button>
           </div>
         </form>
+        {tab === "homepage" && <DoctorOrder onMessage={setMessage} />}
+        </>
       )}
     </div>
   );

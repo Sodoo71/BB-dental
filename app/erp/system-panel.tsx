@@ -16,7 +16,11 @@ type Health = {
   timestamp: string;
   counts: Record<string, number>;
 };
-export default function SystemPanel() {
+export default function SystemPanel({
+  section = "system",
+}: {
+  section?: "system" | "access";
+}) {
   const [health, setHealth] = useState<Health | null>(null);
   const [autoApprove, setAutoApprove] = useState<RegistrationPolicy>("none");
   const [loaded, setLoaded] = useState(false);
@@ -67,6 +71,7 @@ export default function SystemPanel() {
           {message}
         </p>
       )}
+      {section === "access" && (
       <section className="settings-section">
         <h2>Бүртгэлийн бодлого</h2>
         <p>
@@ -108,6 +113,9 @@ export default function SystemPanel() {
           Бодлого хадгалах
         </button>
       </section>
+      )}
+      {section === "system" && (
+      <>
       <section className="settings-section">
         <h2>Системийн холболт</h2>
         <p>Өгөгдлийн сангийн холболт болон бүртгэлийн тоог шалгана.</p>
@@ -184,6 +192,8 @@ export default function SystemPanel() {
           JSON татах
         </button>
       </section>
+      </>
+      )}
     </div>
   );
 }

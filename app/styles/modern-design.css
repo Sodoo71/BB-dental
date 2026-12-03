@@ -1008,7 +1008,8 @@ html, body {
 }
 
 .public-home .bloom-hero-copy h1,
-.public-home .bloom-hero-copy h2 {
+.public-home .bloom-hero-copy h2,
+.public-home .bloom-hero-copy h1 {
   max-width: 650px;
   font-size: clamp(32px, 4vw, 50px);
   line-height: 1.2;
@@ -1350,7 +1351,8 @@ html[data-theme="dark"] .public-home .location-map-wrapper {
   }
 
   .public-home .bloom-hero-copy h1,
-  .public-home .bloom-hero-copy h2 {
+  .public-home .bloom-hero-copy h2,
+  .public-home .bloom-hero-copy h1 {
     font-size: clamp(28px, 8vw, 38px);
   }
 

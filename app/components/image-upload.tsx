@@ -10,7 +10,7 @@ export default function ImageUpload({
 }: {
   value: string;
   onChange: (url: string) => void | Promise<void>;
-  purpose?: "doctors" | "services" | "logo";
+  purpose?: "doctors" | "services" | "logo" | "hero";
   onBusyChange?: (busy: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);

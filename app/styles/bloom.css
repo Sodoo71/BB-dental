@@ -123,7 +123,8 @@ html[data-theme="dark"] .erp-shell .nav-group a.active svg {
   font-weight: 600;
 }
 .bloom-hero-copy h1,
-.bloom-hero-copy h2 {
+.bloom-hero-copy h2,
+.bloom-hero-copy h1 {
   color: #faf8f5;
   font-family: var(--font-heading);
   font-size: clamp(28px, 3.4vw, 44px);

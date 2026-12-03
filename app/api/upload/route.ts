@@ -1,6 +1,11 @@
 import { requireUser, rateLimit, audit } from "@/lib/auth";
 import { ApiError, json, safe, sameOrigin } from "@/lib/http";
-import { MAX_IMAGE_BYTES, uploadImage } from "@/lib/cloudinary";
+import {
+  IMAGE_PURPOSES,
+  MAX_IMAGE_BYTES,
+  uploadImage,
+  type ImagePurpose,
+} from "@/lib/cloudinary";
 export async function POST(req: Request) {
   return safe(async () => {
     sameOrigin(req);
@@ -37,14 +42,14 @@ export async function POST(req: Request) {
       purpose = data.get("purpose");
     if (
       !(file instanceof File) ||
-      !["doctors", "services", "logo"].includes(String(purpose))
+      !(IMAGE_PURPOSES as readonly string[]).includes(String(purpose))
     )
       throw new ApiError(400, "Зураг болон зориулалтыг сонгоно уу.");
     if (user.role === "DOCTOR" && (purpose !== "doctors" || !user.doctor))
       throw new ApiError(403, "Зөвхөн өөрийн эмчийн профайлын зураг оруулна.");
     const result = await uploadImage(
       new Uint8Array(await file.arrayBuffer()),
-      purpose as "doctors" | "services" | "logo",
+      purpose as ImagePurpose,
     );
     await audit(user, "UPLOAD", "images", result.publicId);
     return json(result, 201);

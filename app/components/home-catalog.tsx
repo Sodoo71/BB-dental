@@ -5,52 +5,24 @@ import Link from "next/link";
 import { ArrowRight, Stethoscope, ChevronDown, ChevronUp, Sparkles, Shield, HeartHandshake } from "lucide-react";
 import { Feedback, useResource, type Entity } from "../erp/ui";
 import ServiceBrowser from "./service-browser";
-
-const SIX_CORE_SERVICES = [
-  {
-    icon: "🩺",
-    title: "Үзлэг & Дижитал оношилгоо",
-    desc: "Анхан болон давтан үзлэг, дижитал рентген зураг, эмчилгээний иж бүрэн төлөвлөгөө.",
-    price: "Үнэ төлбөргүй / Зөвлөгөө",
-  },
-  {
-    icon: "✨",
-    title: "Түүш цэвэрлэгээ & Цайруулалт",
-    desc: "Шүдний чулуу түүж өнгөлөх (Air-flow), буйлны үрэвсэл намдаах, мэргэжлийн цайруулалт.",
-    price: "90,000₮ - 350,000₮",
-  },
-  {
-    icon: "💎",
-    title: "Цоорлын ломбо & Сувгийн эмчилгээ",
-    desc: "Өндөр чанарын гоо зүйн паалантай ломбо, уян налархай ломбо, сувгийн цэвэрлэгээ.",
-    price: "75,000₮ - 210,000₮",
-  },
-  {
-    icon: "👶",
-    title: "Хүүхдийн шүдний эмчилгээ",
-    desc: "0-12 насны хүүхдийн айдасгүй орчин, сүүн шүдний ломбо, фторт түрхлэг, силант.",
-    price: "25,000₮ - 70,000₮",
-  },
-  {
-    icon: "🦷",
-    title: "Шүд авалт & Мэс засал",
-    desc: "Өвдөлтгүй мэдээ алдуулалт, энгийн болон хүндрэлтэй агт араа авах, буйл тайрах.",
-    price: "55,000₮ - 95,000₮",
-  },
-  {
-    icon: "👑",
-    title: "Хиймэл шүд, Бүрээс & Имплант",
-    desc: "Циркон болон металл шаазан бүрээс, Солонгос Osstem имплант суулгац, шүдэлбэр.",
-    price: "450,000₮ - 2,500,000₮",
-  },
-];
+import { money } from "@/lib/domain";
+import {
+  parseFeaturedServiceIds,
+  pickFeaturedServices,
+} from "@/lib/featured-services";
 
 export default function HomeCatalog() {
   const { data, error, loading, retry } = useResource<{
     services: Entity[];
     doctors: Entity[];
+    clinic?: Record<string, string>;
   }>("/api/public/catalog");
   const catalog = data || { services: [], doctors: [] };
+  // «Гол үйлчилгээ» chosen by the admin (Тохиргоо › Нүүр хуудас).
+  const featured = pickFeaturedServices(
+    catalog.services,
+    parseFeaturedServiceIds(data?.clinic?.featuredServiceIds),
+  );
   const [showFullCatalog, setShowFullCatalog] = useState(false);
 
   return (
@@ -65,7 +37,7 @@ export default function HomeCatalog() {
           <div className="home-service-header">
             <div>
               <p className="eyebrow">ҮНДСЭН ТУСЛАМЖ ҮЙЛЧИЛГЭЭ</p>
-              <h2 id="services-heading">Бидний үзүүлдэг 6 үндсэн чиглэл</h2>
+              <h2 id="services-heading">Гол үйлчилгээ</h2>
               <p>Олон улсын стандартад нийцсэн чанартай материал, дэвшилтэт технологи.</p>
             </div>
             <Link href="/booking" className="button header-book">
@@ -74,13 +46,38 @@ export default function HomeCatalog() {
           </div>
 
           <div className="core-services-grid">
-            {SIX_CORE_SERVICES.map((s) => (
-              <article className="core-service-card" key={s.title}>
-                <div className="core-service-icon">{s.icon}</div>
-                <h3>{s.title}</h3>
-                <p>{s.desc}</p>
+            {loading &&
+              [0, 1, 2].map((i) => (
+                <article className="core-service-card is-loading" key={i} aria-hidden="true" />
+              ))}
+            {!loading && error && (
+              <Feedback retry={retry}>Үйлчилгээг ачаалж чадсангүй.</Feedback>
+            )}
+            {!loading && !error && featured.length === 0 && (
+              <p className="public-empty">Үйлчилгээний мэдээлэл удахгүй нэмэгдэнэ.</p>
+            )}
+            {featured.map((s) => (
+              <article className="core-service-card" key={s.id}>
+                {s.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="core-service-image"
+                    src={s.imageUrl}
+                    alt=""
+                    width={480}
+                    height={300}
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className="core-service-icon" aria-hidden="true">
+                    <Stethoscope size={26} />
+                  </div>
+                )}
+                <small className="core-service-category">{s.category}</small>
+                <h3>{s.name}</h3>
+                {s.description && <p>{s.description}</p>}
                 <div className="core-service-footer">
-                  <span className="core-service-price">{s.price}</span>
+                  <span className="core-service-price">{money(s.price ?? 0)}-аас</span>
                   <Link href="/booking" className="core-service-link">
                     Цаг авах →
                   </Link>
