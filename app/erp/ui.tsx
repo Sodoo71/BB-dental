@@ -174,13 +174,18 @@ export function useResource<T>(url: string | null, refresh = 0) {
     url ? (swrCache.get(url) as T | undefined) : undefined,
   );
   const [error, setError] = useState<string | undefined>(undefined);
-  const [isValidating, setIsValidating] = useState(false);
+  // Manual revalidation (mutate) flag; background fetches are tracked by key.
+  const [isMutating, setIsValidating] = useState(false);
+  const requestKey = url ? `${url}#${refresh}#${attempt}` : "";
+  const [settledKey, setSettledKey] = useState("");
+  const isValidating = isMutating || (Boolean(requestKey) && settledKey !== requestKey);
 
-  const prevUrlRef = useRef(url);
-  if (url !== prevUrlRef.current) {
-    prevUrlRef.current = url;
+  const [prevUrl, setPrevUrl] = useState(url);
+  if (url !== prevUrl) {
+    setPrevUrl(url);
     setData(url ? (swrCache.get(url) as T | undefined) : undefined);
     setError(undefined);
+    setIsValidating(false);
   }
 
   useEffect(() => {
@@ -199,27 +204,22 @@ export function useResource<T>(url: string | null, refresh = 0) {
   }, [url]);
 
   useEffect(() => {
-    if (!url) {
-      setData(undefined);
-      setError(undefined);
-      setIsValidating(false);
-      return;
-    }
+    if (!url) return; // state was already cleared during render
+    const key = `${url}#${refresh}#${attempt}`;
     const controller = new AbortController();
-    setIsValidating(true);
     api<T>(url, "GET", undefined, controller.signal)
       .then((fresh) => {
         if (!controller.signal.aborted) {
           swrCache.set(url, fresh);
           setData(fresh);
           setError(undefined);
-          setIsValidating(false);
+          setSettledKey(key);
         }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
           setError(err.message);
-          setIsValidating(false);
+          setSettledKey(key);
         }
       });
     return () => {

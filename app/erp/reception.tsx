@@ -53,6 +53,7 @@ export type Invoice = {
   patient: Entity;
   appointment?: Entity;
   status: string;
+  discount?: number;
   total: number;
   paid: number;
   balance: number;
@@ -462,9 +463,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                             await api("/api/erp/intercom", "POST", {
                               type: "PATIENT_ARRIVED",
                               doctorId: a.doctorId,
-                              doctorName: a.doctor?.name,
                               patientId: a.patientId,
-                              patientName: a.patient?.name,
                             });
                             setSuccess(`Эмч рүү "Өвчтөн ${a.patient?.name} ирлээ" дохио амжилттай илгээлээ.`);
                             if (!a.queueEntry) {
@@ -2136,15 +2135,25 @@ function InvoiceDetail({
   const [receiptId, setReceiptId] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [discountInput, setDiscountInput] = useState("");
   useModalGuard(busy);
   if (request.error)
     return <Feedback retry={request.retry}>{request.error}</Feedback>;
   if (!request.data) return <LoadingSkeleton />;
   const i = request.data;
-  const total =
-    i.status === "DRAFT"
-      ? i.items.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0)
-      : i.total;
+  const subtotal = i.items.reduce(
+    (sum, line) => sum + line.quantity * line.unitPrice,
+    0,
+  );
+  const draftDiscount = Math.max(
+    0,
+    Math.floor(Number(discountInput || i.discount || 0)) || 0,
+  );
+  const discountInvalid = draftDiscount > subtotal;
+  const shownDiscount =
+    i.status === "DRAFT" ? Math.min(draftDiscount, subtotal) : i.discount || 0;
+  // Finalized invoices store the net total (subtotal − discount) server-side.
+  const total = i.status === "DRAFT" ? subtotal - shownDiscount : i.total;
   if (receiptId)
     return (
       <>
@@ -2158,7 +2167,11 @@ function InvoiceDetail({
     setBusy(true);
     setError("");
     try {
-      await api(`/api/reception/${name}`, "POST", { id, itemId });
+      await api(`/api/reception/${name}`, "POST", {
+        id,
+        itemId,
+        ...(name === "invoice-finalize" ? { discount: draftDiscount } : {}),
+      });
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -2204,9 +2217,8 @@ function InvoiceDetail({
           ))}
         </Table>
         <p>
-          Үйлчилгээний нийлбэр:{" "}
-          {money(i.items.reduce((s, l) => s + l.quantity * l.unitPrice, 0))} ·
-          Хөнгөлөлт: {money(0)}
+          Үйлчилгээний нийлбэр: {money(subtotal)} · Хөнгөлөлт:{" "}
+          {money(shownDiscount)}
         </p>
         <h3>
           Нийт: {money(total)} · Төлсөн: {money(i.paid)} · Үлдэгдэл:{" "}
@@ -2234,9 +2246,31 @@ function InvoiceDetail({
       {error && <Feedback>{error}</Feedback>}
       <div className="reception-actions reception-no-print">
         {i.status === "DRAFT" ? (
+          <label className="reception-discount-field">
+            Хөнгөлөлт (₮)
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={subtotal}
+              step={1}
+              value={discountInput}
+              placeholder="0"
+              onChange={(e) => setDiscountInput(e.target.value)}
+              aria-invalid={discountInvalid}
+              aria-describedby="invoice-discount-hint"
+            />
+            <small id="invoice-discount-hint">
+              {discountInvalid
+                ? "Хөнгөлөлт нийт дүнгээс их байж болохгүй."
+                : "0-ээс нийт дүн хүртэл."}
+            </small>
+          </label>
+        ) : null}
+        {i.status === "DRAFT" ? (
           <button
             className="erp-primary"
-            disabled={busy || !i.items.length}
+            disabled={busy || !i.items.length || discountInvalid}
             onClick={() => action("invoice-finalize")}
           >
             Нэхэмжлэх баталгаажуулах

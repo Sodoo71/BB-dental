@@ -1,102 +1,108 @@
 import { requireUser, audit } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ApiError, json, safe, sameOrigin } from "@/lib/http";
+import {
+  TARIFF_MAX_BYTES,
+  TARIFF_MAX_ROWS,
+  parseTariffRows,
+} from "@/lib/tariff-import";
 import ExcelJS from "exceljs";
+
+function cellValue(value: ExcelJS.CellValue): unknown {
+  if (value && typeof value === "object") {
+    if ("result" in value) return value.result;
+    if ("text" in value) return value.text;
+    if ("richText" in value)
+      return value.richText.map((part) => part.text).join("");
+  }
+  return value;
+}
 
 export async function POST(req: Request) {
   return safe(async () => {
     sameOrigin(req);
     const user = await requireUser(["ADMIN"]);
 
+    const declared = Number(req.headers.get("content-length") || 0);
+    if (declared > TARIFF_MAX_BYTES + 64 * 1024)
+      throw new ApiError(413, "Файл 2MB-аас их байна.");
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    if (!file) {
+    const file = formData.get("file");
+    if (!(file instanceof File))
       throw new ApiError(400, "Excel файл (.xlsx) сонгоно уу.");
-    }
+    if (file.size > TARIFF_MAX_BYTES)
+      throw new ApiError(413, "Файл 2MB-аас их байна.");
+    if (!/\.xlsx$/i.test(file.name))
+      throw new ApiError(400, "Зөвхөн .xlsx файл оруулна уу.");
 
-    const buffer = Buffer.from(await file.arrayBuffer());
     const book = new ExcelJS.Workbook();
-    await book.xlsx.load(buffer as unknown as ArrayBuffer);
-
+    try {
+      await book.xlsx.load((await file.arrayBuffer()) as ArrayBuffer);
+    } catch {
+      throw new ApiError(400, "Excel файлыг уншиж чадсангүй.");
+    }
     const sheet = book.worksheets[0];
-    if (!sheet) {
-      throw new ApiError(400, "Excel хуудас хоосон байна.");
+    if (!sheet) throw new ApiError(400, "Excel хуудас хоосон байна.");
+    if (sheet.rowCount - 1 > TARIFF_MAX_ROWS)
+      throw new ApiError(400, `Мөрийн тоо ${TARIFF_MAX_ROWS}-аас хэтэрсэн байна.`);
+
+    const rows: unknown[][] = [];
+    for (let r = 2; r <= sheet.rowCount; r++) {
+      const row = sheet.getRow(r);
+      rows.push([1, 2, 3, 4, 5, 6].map((c) => cellValue(row.getCell(c).value)));
     }
+    const { items, errors } = parseTariffRows(rows);
+    if (errors.length)
+      throw new ApiError(400, errors.slice(0, 10).join(" "));
 
-    let updatedCount = 0;
-
-    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
-      const row = sheet.getRow(rowNumber);
-      const idRaw = String(row.getCell(1).value || "").trim();
-      const category = String(row.getCell(2).value || "").trim();
-      const name = String(row.getCell(3).value || "").trim();
-      const priceRaw = Number(row.getCell(4).value) || 0;
-      const durationRaw = Number(row.getCell(5).value) || 30;
-      const activeRaw = String(row.getCell(6).value || "").toLowerCase();
-      const active = !["үгүй", "no", "false", "0"].includes(activeRaw);
-
-      if (!name) continue;
-
-      const price = Math.max(0, Math.round(priceRaw));
-      const duration = Math.max(5, Math.min(480, Math.round(durationRaw)));
-
-      // If valid UUID id provided and exists
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idRaw);
-
-      if (isUuid) {
-        const existing = await db.service.findUnique({ where: { id: idRaw } });
-        if (existing) {
-          await db.service.update({
-            where: { id: idRaw },
-            data: {
-              name,
-              category: category || existing.category,
-              price,
-              duration,
-              active,
-            },
-          });
-          updatedCount++;
-          continue;
+    // All writes succeed or none do.
+    const count = await db.$transaction(
+      async (tx) => {
+        let updated = 0;
+        for (const item of items) {
+          const existing =
+            (item.id
+              ? await tx.service.findUnique({ where: { id: item.id } })
+              : null) ||
+            (await tx.service.findFirst({
+              where: { name: { equals: item.name, mode: "insensitive" } },
+            }));
+          if (existing) {
+            await tx.service.update({
+              where: { id: existing.id },
+              data: {
+                name: item.name,
+                category: item.category || existing.category,
+                price: item.price,
+                active: item.active,
+                ...(item.duration !== undefined
+                  ? { duration: item.duration }
+                  : {}),
+              },
+            });
+          } else {
+            await tx.service.create({
+              data: {
+                name: item.name,
+                category: item.category || "Бусад үйлчилгээ",
+                price: item.price,
+                active: item.active,
+                duration: item.duration ?? 30,
+              },
+            });
+          }
+          updated++;
         }
-      }
+        return updated;
+      },
+      { timeout: 60_000 },
+    );
 
-      // Match by name
-      const byName = await db.service.findFirst({
-        where: { name: { equals: name, mode: "insensitive" } },
-      });
-
-      if (byName) {
-        await db.service.update({
-          where: { id: byName.id },
-          data: {
-            category: category || byName.category,
-            price,
-            duration,
-            active,
-          },
-        });
-        updatedCount++;
-      } else {
-        await db.service.create({
-          data: {
-            name,
-            category: category || "Бусад үйлчилгээ",
-            price,
-            duration,
-            active,
-          },
-        });
-        updatedCount++;
-      }
-    }
-
-    await audit(user, "TARIFF_EXCEL_IMPORTED", "service", `${updatedCount} items`);
-
+    await audit(user, "TARIFF_EXCEL_IMPORTED", "service", `${count} items`);
     return json({
       success: true,
-      count: updatedCount,
-      message: `${updatedCount} үйлчилгээний үнийн тариф амжилттай шинэчлэгдлээ.`,
+      count,
+      message: `${count} үйлчилгээний үнийн тариф амжилттай шинэчлэгдлээ.`,
     });
   });
 }

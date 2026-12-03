@@ -23,7 +23,7 @@ Legend: A = Admin, D = Doctor, R = Reception, P = Public. “Review” includes 
 
 | Page / route | Roles with current navigation | Implementation reviewed | Findings |
 | --- | --- | --- | --- |
-| Home, services, doctors, booking and appointment lookup `/` | P | `home-page.tsx`, `home/Hero.tsx`, `public-clinic.tsx`, branding/theme components | 01–04, 16, 24, 26, 35–36 |
+| Home, services, doctors and booking `/` | P | `home-page.tsx`, `home/Hero.tsx`, `public-clinic.tsx`, branding/theme components | 01–04, 16, 24, 26, 35–36 |
 | Login `/login` | P | `login/page.tsx`, `auth-story.tsx`, `password-input.tsx` | 03, 14–16, 35–38 |
 | Registration `/register` | P | `auth-form.tsx`, `auth-story.tsx` | 03, 14–16, 35–38 |
 | Password recovery `/forgot-password` | P | `AuthForm` forgot mode, Telegram/email channel selection | 14–16, 29, 35–37 |
@@ -48,7 +48,7 @@ Legend: A = Admin, D = Doctor, R = Reception, P = Public. “Review” includes 
 | Audit log `/erp/audit` | A | Generic read-only table/filter/pagination | 07, 19–24, 34 |
 | Unknown/failed route | Public and staff | Framework defaults; no app-authored `error.tsx`, `global-error.tsx` or `not-found.tsx` | 35 |
 
-Finance is implemented through payments, expenses and reports. Medical records are implemented through patient cards, treatments and documents. They are not additional standalone routes. Reception check-in is an appointment status operation, not a separate page. Public appointment history is the lookup panel on `/`, not an authenticated dashboard.
+Finance is implemented through payments, expenses and reports. Medical records are implemented through patient cards, treatments and documents. They are not additional standalone routes. Reception check-in is an appointment status operation, not a separate page. Public phone-number appointment lookup was removed for privacy (see docs/DECISIONS.md).
 
 ## Existing visual identity to preserve
 

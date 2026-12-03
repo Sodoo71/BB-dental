@@ -77,7 +77,7 @@ Authenticated HTTP checks reject anonymous, Doctor and Admin callers to Receptio
 
 - `node --import tsx --test tests/*.test.ts`: 24 passed. This invokes the same test files without the sandbox-blocked IPC socket used by the `tsx` CLI.
 - `bun scripts/test-reception.mjs`: 35 isolated integration checks passed. Includes all four default payment types, two/three-way splits, partial payments, duplicate submissions, disabled/default method bypass attempts, optional/required references, immutable historical labels/receipts, old ledger filtering, unpaid booking/check-in, archive restrictions, cash closing and audit.
-- `bun scripts/test-v2-workflows.mjs`: passed existing account, scheduling, leave, eligibility, returning-contact/privacy and portable-export regressions.
+- `bun scripts/test-v2-workflows.mjs`: passed existing account, scheduling, leave, eligibility, privacy and portable-export regressions.
 - `bun scripts/test-reception-browser.mjs`: 25 browser/API verification groups passed on the final build. Uses Chromium, real HTTP routes and a temporary migrated PGlite database with real Prisma/PG adapter queries. All ten routes, patient registration/edit/search/profile, booking, queue, inline partial/split payments, receipts, Admin configuration, permissions and responsive layouts are exercised.
 - TypeScript `npx tsc --noEmit`: passed.
 - `bun run lint`: zero errors; three existing unused-variable warnings in ERP/Telegram routes.

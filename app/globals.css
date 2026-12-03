@@ -1248,25 +1248,8 @@ footer {
   margin: 25px 0;
 }
 .public-booking-fields label,
-.lookup-panel label {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 13px;
-  color: #708b99;
-}
 .public-booking-fields input,
 .public-booking-fields select,
-.lookup-panel input {
-  padding: 14px;
-  border: 1px solid #d9e6e8;
-  border-radius: 10px;
-  background: white;
-  color: #496b7a;
-  font-size: 14px;
-  min-width: 0;
-  width: 100%;
-}
 .public-time-slots {
   display: flex;
   flex-wrap: wrap;
@@ -1364,67 +1347,6 @@ footer {
   border-radius: 9px;
   margin-top: 20px;
 }
-.lookup-section {
-  max-width: 760px;
-  margin: 25px auto 0;
-}
-.lookup-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: #388d8c;
-  font-size: 13px;
-  margin: auto;
-  padding: 10px;
-}
-.lookup-panel {
-  background: white;
-  border: 1px solid #d6eae5;
-  border-radius: 15px;
-  padding: 25px;
-  margin-top: 15px;
-}
-.lookup-panel h3 {
-  font-size: 19px;
-  color: #3f7678;
-  font-weight: 500;
-  margin: 0 0 22px;
-}
-.lookup-panel input {
-  max-width: 330px;
-}
-.lookup-panel > .button {
-  font-size: 13px;
-  padding: 13px 18px;
-  margin-top: 20px;
-}
-.lookup-panel > p {
-  font-size: 13px;
-  color: #729796;
-  line-height: 1.8;
-  margin-top: 20px;
-}
-.lookup-results {
-  margin-top: 25px;
-}
-.lookup-results > div {
-  border-top: 1px solid #e4eeeb;
-  padding: 18px 0;
-  font-size: 13px;
-  color: #719592;
-}
-.lookup-results strong {
-  color: #3e777a;
-  font-weight: 500;
-}
-.lookup-results p {
-  line-height: 1.8;
-}
-.lookup-results span {
-  color: #9db7b3;
-  font-size: 11px;
-}
 @media (max-width: 800px) {
   .public-service-grid,
   .public-doctor-grid {
@@ -1471,9 +1393,6 @@ footer {
   .public-category-tabs button {
     font-size: 11px;
     padding: 9px 15px;
-  }
-  .lookup-panel {
-    padding: 20px;
   }
   .public-doctor-grid {
     max-width: 350px;

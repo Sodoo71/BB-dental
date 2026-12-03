@@ -86,3 +86,17 @@ export async function safe(fn: () => Promise<Response>) {
     );
   }
 }
+
+/**
+ * Best-effort client IP. Cloudflare sets `cf-connecting-ip`; behind other
+ * proxies the first `x-forwarded-for` hop is used. Only for rate limiting.
+ */
+export function clientIp(req: Request) {
+  const raw =
+    req.headers.get("cf-connecting-ip") ||
+    req.headers.get("x-forwarded-for")?.split(",")[0] ||
+    req.headers.get("x-real-ip") ||
+    "";
+  const ip = raw.trim().slice(0, 64);
+  return ip || "unknown";
+}

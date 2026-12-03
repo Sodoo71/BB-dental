@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { requireUser } from "@/lib/auth";
-import { body, json, safe, sameOrigin } from "@/lib/http";
+import { patientAccess, requireUser } from "@/lib/auth";
+import { ApiError, body, json, safe, sameOrigin } from "@/lib/http";
+import {
+  handoffInvoiceItem,
+  intercomSchema,
+  type IntercomInput,
+} from "@/lib/intercom";
 import { db } from "@/lib/db";
 import { today } from "@/lib/domain";
 
 export type IntercomSignal = {
   id: string;
-  type:
-    | "PATIENT_ARRIVED"
-    | "CALL_NEXT"
-    | "XRAY_REQUEST"
-    | "DELAY_15"
-    | "HANDOFF_INVOICE";
+  type: IntercomInput["type"];
   senderRole: string;
   senderName: string;
   targetRole?: string;
@@ -68,89 +68,95 @@ export async function POST(req: Request) {
   return safe(async () => {
     sameOrigin(req);
     const actor = await requireUser(["ADMIN", "DOCTOR", "RECEPTION"]);
-    const data = (await body(req)) as {
-      type: IntercomSignal["type"];
-      doctorId?: string;
-      doctorName?: string;
-      patientId?: string;
-      patientName?: string;
-      message?: string;
-      note?: string;
-      amount?: number;
-      serviceId?: string;
-      serviceName?: string;
-    };
+    const data = intercomSchema.parse(await body(req));
 
-    let invoiceId: string | undefined;
+    // A doctor always signals as themselves; others may name a doctor.
+    const doctorId =
+      actor.role === "DOCTOR" ? actor.doctor?.id || undefined : data.doctorId;
+    const doctor = doctorId
+      ? await db.doctor.findUnique({
+          where: { id: doctorId },
+          select: { id: true, name: true },
+        })
+      : null;
+    if (doctorId && !doctor) throw new ApiError(404, "Эмч олдсонгүй.");
 
-    // Zero-Paper Handoff: if doctor sends invoice, create/stage it in the database immediately!
-    if (data.type === "HANDOFF_INVOICE" && data.patientId) {
-      const patient = await db.patient.findUnique({
-        where: { id: data.patientId },
+    let patient: { id: string; name: string } | null = null;
+    if (data.patientId) {
+      await patientAccess(actor, data.patientId);
+      patient = await db.patient.findFirst({
+        where: { id: data.patientId, active: true },
+        select: { id: true, name: true },
       });
-      if (patient) {
-        const fallbackService = await db.service.findFirst({
-          where: { active: true },
-        });
-        const targetServiceId = data.serviceId || fallbackService?.id;
-
-        if (targetServiceId) {
-          const service = await db.service.findUnique({
-            where: { id: targetServiceId },
-          });
-          const price = data.amount || service?.price || 50000;
-
-          const invoice = await db.invoice.create({
-            data: {
-              patientId: patient.id,
-              dueDate: today(),
-              number: `BB-${today()}-${randomUUID().slice(0, 8).toUpperCase()}`,
-              createdById: actor.id,
-              status: "DRAFT",
-              total: price,
-              items: {
-                create: [
-                  {
-                    serviceId: targetServiceId,
-                    description:
-                      data.serviceName ||
-                      service?.name ||
-                      "Шүдний үзлэг, эмчилгээ",
-                    quantity: 1,
-                    unitPrice: price,
-                  },
-                ],
-              },
-            },
-          });
-          invoiceId = invoice.id;
-        }
-      }
+      if (!patient) throw new ApiError(404, "Өвчтөн олдсонгүй.");
     }
 
+    let invoiceId: string | undefined;
+    let amount: number | undefined;
+
+    // Zero-Paper Handoff: stage a DRAFT invoice. The price comes only from
+    // Service.price in the database; reception can add more services on POS.
+    if (data.type === "HANDOFF_INVOICE" && patient) {
+      let appointmentId: string | undefined;
+      if (data.appointmentId) {
+        const appointment = await db.appointment.findUnique({
+          where: { id: data.appointmentId },
+          select: { id: true, patientId: true, doctorId: true },
+        });
+        if (
+          !appointment ||
+          appointment.patientId !== patient.id ||
+          (actor.role === "DOCTOR" && appointment.doctorId !== doctorId)
+        )
+          throw new ApiError(400, "Захиалгын мэдээлэл зөрж байна.");
+        appointmentId = appointment.id;
+      }
+      const service = data.serviceId
+        ? await db.service.findUnique({
+            where: { id: data.serviceId },
+            select: { id: true, name: true, price: true, active: true },
+          })
+        : null;
+      if (data.serviceId && !service)
+        throw new ApiError(404, "Үйлчилгээ олдсонгүй.");
+      const item = service ? handoffInvoiceItem(service) : null;
+      if (service && !item)
+        throw new ApiError(400, "Идэвхтэй үйлчилгээ сонгоно уу.");
+      const invoice = await db.invoice.create({
+        data: {
+          patientId: patient.id,
+          appointmentId,
+          dueDate: today(),
+          number: `BB-${today()}-${randomUUID().slice(0, 8).toUpperCase()}`,
+          createdById: actor.id,
+          status: "DRAFT",
+          ...(item ? { items: { create: [item] } } : {}),
+        },
+      });
+      invoiceId = invoice.id;
+      amount = item?.unitPrice;
+    }
+
+    const doctorName = doctor?.name || "Эмч";
+    const patientName = patient?.name || "";
     let defaultMsg = "";
     let targetRole = "RECEPTION";
-
     switch (data.type) {
       case "PATIENT_ARRIVED":
         targetRole = "DOCTOR";
-        defaultMsg = `Өвчтөн ${data.patientName || ""} ирлээ / бэлэн байна.`;
+        defaultMsg = `Өвчтөн ${patientName} ирлээ / бэлэн байна.`;
         break;
       case "CALL_NEXT":
-        targetRole = "RECEPTION";
-        defaultMsg = `${data.doctorName || "Эмч"}: Дараагийн өвчтөнийг оруулна уу.`;
+        defaultMsg = `${doctorName}: Дараагийн өвчтөнийг оруулна уу.`;
         break;
       case "XRAY_REQUEST":
-        targetRole = "RECEPTION";
-        defaultMsg = `${data.doctorName || "Эмч"}: Өвчтөн ${data.patientName || ""}-д рентген зураг авахуулна уу.`;
+        defaultMsg = `${doctorName}: Өвчтөн ${patientName}-д рентген зураг авахуулна уу.`;
         break;
       case "DELAY_15":
-        targetRole = "RECEPTION";
-        defaultMsg = `${data.doctorName || "Эмч"}: Үзлэг 15 минут сунаж байна.`;
+        defaultMsg = `${doctorName}: Үзлэг 15 минут сунаж байна.`;
         break;
       case "HANDOFF_INVOICE":
-        targetRole = "RECEPTION";
-        defaultMsg = `${data.doctorName || "Эмч"}: Өвчтөн ${data.patientName || ""}-ийн төлбөрийг касс руу илгээлээ.`;
+        defaultMsg = `${doctorName}: Өвчтөн ${patientName}-ийн төлбөрийг касс руу илгээлээ.`;
         break;
     }
 
@@ -160,13 +166,13 @@ export async function POST(req: Request) {
       senderRole: actor.role,
       senderName: actor.name,
       targetRole,
-      doctorId: data.doctorId,
-      doctorName: data.doctorName,
-      patientId: data.patientId,
-      patientName: data.patientName,
+      doctorId: doctor?.id,
+      doctorName: doctor?.name,
+      patientId: patient?.id,
+      patientName: patient?.name,
       message: data.message || defaultMsg,
       note: data.note,
-      amount: data.amount,
+      amount,
       invoiceId,
       timestamp: Date.now(),
     };
@@ -174,7 +180,6 @@ export async function POST(req: Request) {
     signalBuffer.unshift(signal);
     if (signalBuffer.length > MAX_SIGNALS) signalBuffer.pop();
 
-    // Log to AuditLog for persistence
     await db.auditLog.create({
       data: {
         actorId: actor.id,

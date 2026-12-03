@@ -71,12 +71,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   }, [error]);
 
-  // Горим солигдоход өмнөх төлөвийг цэвэрлэнэ
-  useEffect(() => {
+  // Горим солигдоход өмнөх төлөвийг цэвэрлэнэ (render үед, effect-гүй)
+  const [prevMode, setPrevMode] = useState(mode);
+  if (prevMode !== mode) {
+    setPrevMode(mode);
     setError("");
     setSuccess("");
     setBusy(false);
-  }, [mode]);
+  }
 
   const meta = MODE_META[mode];
 

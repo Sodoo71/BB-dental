@@ -104,32 +104,23 @@ export default function PublicClinic() {
   } | null>(null);
 
   // Initialize service from URL or concern
-  const initialized = useRef(false);
-  useEffect(() => {
-    if (!services.length || initialized.current) return;
-    initialized.current = true;
-
-    if (initialServiceId) {
-      const match = services.find((s) => s.id === initialServiceId);
-      if (match) {
-        setSelectedService(match);
-        if (initialTime) setStep(3);
-        else setStep(2);
-        return;
-      }
+  const [initialized, setInitialized] = useState(false);
+  if (services.length && !initialized) {
+    setInitialized(true);
+    const fromUrl = initialServiceId
+      ? services.find((s) => s.id === initialServiceId)
+      : undefined;
+    const fromConcern =
+      !fromUrl && initialConcern
+        ? findMatchingService(services, initialConcern)
+        : undefined;
+    if (fromUrl || initialConcern) {
+      if (fromUrl || fromConcern) setSelectedService((fromUrl || fromConcern)!);
+      setStep(initialTime ? 3 : 2);
+    } else {
+      setSelectedService(findMatchingService(services, "pain"));
     }
-
-    if (initialConcern) {
-      const match = findMatchingService(services, initialConcern);
-      if (match) setSelectedService(match);
-      if (initialTime) setStep(3);
-      else setStep(2);
-      return;
-    }
-
-    const defaultMatch = findMatchingService(services, "pain");
-    setSelectedService(defaultMatch);
-  }, [services, initialServiceId, initialConcern, initialTime]);
+  }
 
   // Determine current active service
   const currentService =
@@ -691,9 +682,6 @@ export default function PublicClinic() {
           <div className="success-actions">
             <Link href="/" className="button">
               Нүүр хуудас руу буцах
-            </Link>
-            <Link href="/my-bookings" className="button button-outline">
-              Миний захиалгууд харах
             </Link>
             <a href={contactTel} className="button button-outline">
               <Phone size={16} /> 9596-3531 Лавлах

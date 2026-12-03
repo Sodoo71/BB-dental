@@ -1,4 +1,3 @@
-import type { BookingContactPlan } from "./booking-contact-session";
 import {
   bookingContactFields,
   bookingContactSchema,
@@ -29,7 +28,6 @@ export const staffBookingSchema = bookingSchema.extend({
 });
 export const publicBookingSchema = bookingSchema
   .omit({ patientId: true, repeatOfId: true })
-  .extend({ rememberContact: z.boolean().default(false) })
   .superRefine(validateGuardian);
 export async function doctorLock(
   tx: Prisma.TransactionClient,
@@ -92,7 +90,6 @@ export async function availability(
 export async function createBooking(
   data: z.infer<typeof bookingSchema>,
   actorId?: string,
-  contactSession?: BookingContactPlan,
   options: { allowScheduleOverride?: boolean } = {},
 ) {
   const contact = bookingContactSchema.parse(data);
@@ -161,17 +158,8 @@ export async function createBooking(
     const doctor = await tx.doctor.findUniqueOrThrow({
       where: { id: data.doctorId },
     });
-    let bookingContactId: string | undefined;
-    if (contactSession) {
-      const { id, ...values } = contactSession;
-      const session = id
-        ? await tx.bookingContactSession.update({ where: { id }, data: values })
-        : await tx.bookingContactSession.create({ data: values });
-      bookingContactId = session.id;
-    }
     const appointment = await tx.appointment.create({
       data: {
-        bookingContactId,
         patientId: patient.id,
         doctorId: data.doctorId,
         serviceId: data.serviceId,

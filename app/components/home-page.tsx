@@ -92,9 +92,6 @@ export default function HomePage() {
             <a href="#doctors" onClick={() => setMenuOpen(false)}>
               Эмч нар
             </a>
-            <Link href="/my-bookings" onClick={() => setMenuOpen(false)}>
-              Захиалга шалгах
-            </Link>
             <Link href="/booking" onClick={() => setMenuOpen(false)}>
               Цаг захиалга
             </Link>

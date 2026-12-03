@@ -9,12 +9,19 @@ import { defaultMethodIds } from "./payment-methods";
 import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
 import {
+  byAllocationIndex,
   collectionSchema,
   expectedCash,
   invoiceBalance,
   invoiceSchema,
   queueTransitions,
 } from "./reception-domain";
+import {
+  InvoiceMathError,
+  MAX_INVOICE_AMOUNT,
+  invoiceNetTotal,
+  invoiceSubtotal,
+} from "./invoice-math";
 type Tx = Prisma.TransactionClient;
 export function receptionOnly(actor: Pick<Actor, "role">) {
   if (actor.role !== "RECEPTION")
@@ -221,6 +228,7 @@ export async function receptionAction(
         .object({
           id: z.string().min(1).max(100),
           itemId: z.string().uuid().optional(),
+          discount: z.coerce.number().int().min(0).optional(),
         })
         .parse(input);
       await lock(tx, `invoice:${d.id}`);
@@ -236,15 +244,26 @@ export async function receptionAction(
           where: { id: d.itemId, invoiceId: d.id },
         });
       } else {
-        const total = invoice.items.reduce(
-          (s, i) => s + i.quantity * i.unitPrice,
-          0,
-        );
-        if (!invoice.items.length || total > 1_000_000_000)
+        const subtotal = invoiceSubtotal(invoice.items);
+        if (!invoice.items.length || subtotal > MAX_INVOICE_AMOUNT)
           throw new ApiError(400, "Нэхэмжлэхийн дүн буруу байна.");
+        const discount = d.discount ?? invoice.discount;
+        let total: number;
+        try {
+          total = invoiceNetTotal(subtotal, discount);
+        } catch (error) {
+          if (error instanceof InvoiceMathError)
+            throw new ApiError(400, error.message);
+          throw error;
+        }
         await tx.invoice.update({
           where: { id: d.id },
-          data: { status: "FINALIZED", total, finalizedAt: new Date() },
+          data: {
+            status: "FINALIZED",
+            discount,
+            total,
+            finalizedAt: new Date(),
+          },
         });
       }
       await log(tx, actor, action.toUpperCase(), "invoice", d.id);
@@ -256,10 +275,11 @@ export async function receptionAction(
       await lock(tx, `cash:${actor.id}`);
       await lock(tx, `invoice:${d.invoiceId}`);
       await lock(tx, "payment-methods");
-      const existing = await tx.payment.findMany({
-        where: { idempotencyKey: { startsWith: `${d.idempotencyKey}:` } },
-        orderBy: { idempotencyKey: "asc" },
-      });
+      const existing = byAllocationIndex(
+        await tx.payment.findMany({
+          where: { idempotencyKey: { startsWith: `${d.idempotencyKey}:` } },
+        }),
+      );
       if (existing.length) {
         if (
           existing.length !== d.allocations.length ||
@@ -519,13 +539,14 @@ export async function receptionData(
     });
     const group = payment.idempotencyKey.match(/^([0-9a-f-]{36}):\d+$/i)?.[1];
     const payments = group
-      ? await db.payment.findMany({
-          where: {
-            invoiceId: payment.invoiceId,
-            idempotencyKey: { startsWith: `${group}:` },
-          },
-          orderBy: { idempotencyKey: "asc" },
-        })
+      ? byAllocationIndex(
+          await db.payment.findMany({
+            where: {
+              invoiceId: payment.invoiceId,
+              idempotencyKey: { startsWith: `${group}:` },
+            },
+          }),
+        )
       : [payment];
     const cashier = await db.user.findUnique({
       where: { id: payment.createdById },

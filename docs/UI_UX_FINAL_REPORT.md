@@ -24,7 +24,7 @@ Implementation/file-group details and the disposition of all 40 audit findings a
 
 | Perspective        | Coverage                                                                                                                                                                                                        |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public/patient     | Home, service/doctor catalogue, booking/lookup, login, register, forgot/reset password                                                                                                                          |
+| Public/patient     | Home, service/doctor catalogue, booking, login, register, forgot/reset password                                                                                                                          |
 | ADMIN              | All 18 existing ERP sections: dashboard, profile, appointments, calendar, patients, treatments, services, doctors, schedules, leaves, payments, expenses, inventory, documents, reports, users, settings, audit |
 | DOCTOR             | All 11 currently visible sections and their nested clinical/scheduling/profile workflows                                                                                                                        |
 | RECEPTION          | All 12 currently visible sections, registration/search, appointments, payments, schedule visibility and documents/inventory                                                                                     |

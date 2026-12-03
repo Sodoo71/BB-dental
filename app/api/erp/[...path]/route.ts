@@ -1119,7 +1119,7 @@ export async function POST(req: Request, ctx: Ctx) {
     } else if (resource === "appointments") {
       permit(user, staff);
       const data = staffBookingSchema.parse(input);
-      result = await createBooking(data, user.id, undefined, { allowScheduleOverride: data.force });
+      result = await createBooking(data, user.id, { allowScheduleOverride: data.force });
     } else if (resource === "patients") {
       permit(user, staff);
       result = await db.patient.create({ data: user.role === "RECEPTION" ? v.patientSchema.omit({ medicalHistory: true, allergies: true }).parse(input) : v.patientSchema.parse(input) });

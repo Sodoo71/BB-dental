@@ -413,22 +413,16 @@ test("inventory atomic stock, documents and export files", async () => {
   await book.xlsx.load(Uint8Array.from(await excel.body()).buffer);
   expect(book.getWorksheet("Төлбөр")!.rowCount).toBeGreaterThan(1);
 });
-test("public lookup requires a booking receipt session; CSRF blocked", async () => {
+test("phone-number lookup APIs are gone; CSRF blocked", async () => {
   const ctx = await playwrightRequest.newContext({ baseURL: origin });
-  expect(
-    (
-      await post(ctx, "/api/public/lookup", {
-        phone: phones.patient,
-        confirmed: false,
-      })
-    ).status(),
-  ).toBe(400);
-  const res = await post(ctx, "/api/public/lookup", {
-    phone: phones.patient,
-    confirmed: true,
-  });
-  expect(res.status()).toBe(403);
-  expect((await res.json()).appointments).toBeUndefined();
+  for (const action of ["lookup", "returning-contact"]) {
+    const res = await post(ctx, `/api/public/${action}`, {
+      phone: phones.patient,
+      confirmed: true,
+    });
+    expect(res.status()).toBe(404);
+  }
+  expect((await ctx.get("/my-bookings")).status()).toBe(404);
   expect(
     (
       await ctx.post("/api/public/booking", {
@@ -680,24 +674,6 @@ test("public visitor completes three-step booking and checks receipt-bound appoi
   await expect(
     page.getByRole("heading", { name: "Таны захиалга бүртгэгдлээ" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Миний захиалгыг харах" }).click();
-  await page.locator(".lookup-panel input").fill(phones.public);
-  await page
-    .locator(".lookup-panel")
-    .getByRole("button", { name: "Үргэлжлүүлэх", exact: true })
-    .click();
-  await expect(
-    page.getByText("— энэ дугаар зөв үү?", { exact: false }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Тийм, миний захиалгыг харуулах" })
-    .click();
-  await expect(page.locator(".lookup-results")).toContainText(
-    `QA Үзлэг ${phoneBase}`,
-  );
-  await expect(page.locator(".lookup-results")).not.toContainText(
-    "QA Нийтийн захиалга",
-  );
 });
 
 test("admin staff changes revoke sessions and settings reach the public catalog", async () => {
@@ -786,13 +762,6 @@ test("doctors hand over a patient and persist attributed internal notes", async 
   expect(
     (await other.get(`/api/export/patient?id=${patientId}`)).status(),
   ).toBe(200);
-  const lookup = await (
-    await post(admin, "/api/public/lookup", {
-      phone: phones.patient,
-      confirmed: true,
-    })
-  ).json();
-  expect(JSON.stringify(lookup)).not.toContain("Дотоод тэмдэглэл");
 });
 
 test("patient-card note entry and doctor transfer work in the browser", async ({
@@ -1447,15 +1416,6 @@ test("service eligibility drives suggestions and booking duration stays internal
   expect(
     next.slots.some((s: string) => s >= slot && s < appointment.endTime),
   ).toBe(false);
-  const lookup = await (
-    await post(admin, "/api/public/lookup", {
-      phone: phones.public,
-      confirmed: true,
-    })
-  ).json();
-  expect(
-    lookup.appointments.find((a: { id: string }) => a.id === id),
-  ).not.toHaveProperty("endTime");
 });
 
 test("Telegram booking buttons check the doctor, stale schedule and terminal states", async () => {

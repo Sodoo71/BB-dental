@@ -116,10 +116,7 @@ export default function DoctorHome() {
     try {
       await api("/api/erp/intercom", "POST", {
         type,
-        doctorId: user.doctorId,
-        doctorName: user.name,
         patientId: visit.patient.id,
-        patientName: visit.patient.name,
         ...extra,
       });
       setIntercomSuccess(successMessage);
@@ -353,7 +350,7 @@ export default function DoctorHome() {
                         className="btn-intercom btn-handoff"
                         disabled={intercomSending}
                         aria-busy={intercomSending}
-                        onClick={() => sendIntercom("HANDOFF_INVOICE", "Төлбөрийн нэхэмжлэхийг касс руу амжилттай үүсгэлээ!", { serviceName: visit.service.name })}
+                        onClick={() => sendIntercom("HANDOFF_INVOICE", "Касс руу илгээлээ. Ресепшн хийсэн үйлчилгээг POS дээр нэмнэ.", { appointmentId: visit.id })}
                       >
                         🧾 Төлбөрт илгээх (Zero-Paper Handoff)
                       </button>

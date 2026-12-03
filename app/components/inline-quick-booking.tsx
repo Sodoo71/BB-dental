@@ -96,13 +96,18 @@ export default function InlineQuickBooking() {
   const services = catalog?.services || [];
   const currentService = findMatchingService(services, selectedConcern);
 
-  const [slots, setSlots] = useState<string[]>([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
+  const slotKey = currentService ? `${currentService.id}|${tomorrow}` : "";
+  const [loaded, setLoaded] = useState<{ key: string; slots: string[] }>({
+    key: "",
+    slots: [],
+  });
+  const slots = loaded.key === slotKey ? loaded.slots : [];
+  const loadingSlots = Boolean(slotKey) && loaded.key !== slotKey;
 
   useEffect(() => {
     if (!currentService) return;
+    const key = `${currentService.id}|${tomorrow}`;
     let aborted = false;
-    setLoadingSlots(true);
     api<{ suggestions: { doctor: Entity; slots: string[] }[] }>(
       `/api/public/suggestions?${new URLSearchParams({
         serviceId: currentService.id,
@@ -116,13 +121,10 @@ export default function InlineQuickBooking() {
             (res.suggestions || []).flatMap((s) => s.slots || []).slice(0, 6),
           ),
         ).sort();
-        setSlots(allSlots);
+        setLoaded({ key, slots: allSlots });
       })
       .catch(() => {
-        if (!aborted) setSlots([]);
-      })
-      .finally(() => {
-        if (!aborted) setLoadingSlots(false);
+        if (!aborted) setLoaded({ key, slots: [] });
       });
 
     return () => {

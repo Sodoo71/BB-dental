@@ -627,11 +627,13 @@ function WorkspaceData({ module }: { module: string }) {
     status,
     reportService,
   ]);
-  useEffect(() => {
+  const [prevModule, setPrevModule] = useState(module);
+  if (prevModule !== module) {
+    setPrevModule(module);
     setItems([]);
     setData(null);
     setLoading(true);
-  }, [module]);
+  }
   const load = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();

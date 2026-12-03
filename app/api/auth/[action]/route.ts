@@ -1,3 +1,4 @@
+import { LOGIN_WINDOW_SECONDS, loginRateLimits } from "@/lib/login-limits";
 import {
   registerAccount,
   requestPasswordReset,
@@ -24,6 +25,7 @@ import {
 import {
   ApiError,
   body,
+  clientIp,
   ensureDatabase,
   json,
   safe,
@@ -117,7 +119,8 @@ export async function POST(req: Request, ctx: Ctx) {
     const data = z
       .object({ phone: phoneSchema, password: z.string().min(1).max(128) })
       .parse(await body(req));
-    await rateLimit(`login:${data.phone}`, 8, 900);
+    for (const rule of loginRateLimits(data.phone, clientIp(req)))
+      await rateLimit(rule.key, rule.limit, LOGIN_WINDOW_SECONDS);
     const user = await db.user.findUnique({ where: { phone: data.phone } });
     const valid = await compare(
       data.password,
