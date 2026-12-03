@@ -259,6 +259,7 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
               <ImageUpload
                 value={values.logoUrl}
                 purpose="logo"
+                label="Лого сонгох"
                 onChange={async (value) => {
                   await api("/api/erp/settings/logoUrl", "PATCH", { value });
                   setLogoUrl(value);
@@ -273,6 +274,7 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
               <ImageUpload
                 value={values.doctorDashboardImageUrl || ""}
                 purpose="hero"
+                label="Эмчийн самбарын зураг сонгох"
                 onChange={(value) =>
                   setValues((v) => ({ ...v, doctorDashboardImageUrl: value }))
                 }

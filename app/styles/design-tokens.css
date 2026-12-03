@@ -146,3 +146,20 @@ html[data-theme="dark"] :is(.erp-shell, .login-page) {
 :is(.erp-shell, .login-page) {
   --erp-heading: var(--brand);
 }
+
+/* Role accents (UI mode). Each keeps ≥ 4.5:1 contrast with white text. */
+.erp-shell.role-admin {
+  --erp-accent: #007779;
+}
+.erp-shell.role-doctor {
+  --erp-accent: #3949ab;
+}
+.erp-shell.role-reception {
+  --erp-accent: #9c4a00;
+}
+html[data-theme="dark"] .erp-shell.role-doctor {
+  --erp-accent: #4a5bc4;
+}
+html[data-theme="dark"] .erp-shell.role-reception {
+  --erp-accent: #a3561c;
+}

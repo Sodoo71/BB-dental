@@ -39,3 +39,22 @@ UI_BASE_URL=http://localhost:3000 node scripts/test-ui-responsive.mjs
 The base URL defaults to port 3111; `UI_QA_OUTPUT` chooses the artifact directory (default `/private/tmp/bb-ui-refactor`). `UI_QA_SLICE=dialogs` checks the 176 create-dialog combinations and focused interactions; `UI_QA_SLICE=interactions` runs the focused scenarios and long table text checks. Full mode covers five public/auth pages and every role-visible staff section at all eight widths in both themes, plus dialogs and long text.
 
 Staff requests are fixtures, including mutations, delayed responses and failures. These are component/browser regressions, **not authenticated E2E**. The existing `bun run test:e2e` requires a separate localhost PostgreSQL database whose name ends in `_test`, configured through `ERP_TEST_DATABASE_URL`. Never substitute the clinic database.
+
+## Role accents (2026-12)
+
+The ERP shell carries `role-admin`, `role-doctor` or `role-reception` (the UI mode). Each sets `--erp-accent`; buttons, active navigation, meters and focus rings use it. Every accent keeps ≥ 4.5:1 contrast with white text:
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| Admin | `#007779` (5.4:1) | `#3d7e72` |
+| Doctor | `#3949ab` (7.7:1) | `#4a5bc4` (5.9:1) |
+| Reception | `#9c4a00` (6.2:1) | `#a3561c` (5.4:1) |
+
+## Mobile rules (≤ 767px)
+
+- No horizontal page scroll at 360 / 768 / 1280px (checked by `scripts/test-ui-responsive.mjs`).
+- Buttons, inputs, selects and control links are at least 44px tall; icon buttons 44×44. Checkboxes are 22px inside a clickable label row.
+- Data tables (`.erp-table`, `.reception-table`, `.dash-table`) become labelled cards. Every cell carries `data-label` (set directly, or with `useTableLabels`).
+- Modals (`.erp-modal`) open full-screen.
+- Every page has a loading (skeleton), empty and error (with retry) state.
+- Focus is always visible: a 3px accent outline with a 2px offset.

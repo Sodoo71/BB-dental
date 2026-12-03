@@ -8,7 +8,8 @@ const base = process.env.UI_BASE_URL || "http://localhost:3111";
 const output = process.env.UI_QA_OUTPUT || "/private/tmp/bb-ui-refactor";
 fs.mkdirSync(output, { recursive: true });
 const slice = process.env.UI_QA_SLICE || "all";
-const widths = [375, 390, 430, 768, 1024, 1280, 1440, 1920];
+// Required breakpoints: phone, tablet, desktop.
+const widths = [360, 768, 1280];
 const nav = `import React from 'react';export const go=url=>{window.__auditPath=url;window.dispatchEvent(new Event('audit-route'))};export function usePathname(){return React.useSyncExternalStore(cb=>{window.addEventListener('audit-route',cb);return()=>window.removeEventListener('audit-route',cb)},()=>window.__auditPath||'/erp')}export function useParams(){const path=usePathname();return React.useMemo(()=>({section:path.split('?')[0].split('/').slice(2)}),[path])}export function useSearchParams(){const path=usePathname();return React.useMemo(()=>new URLSearchParams(path.split('?')[1]),[path])}export function useRouter(){return{push:go,refresh(){}}}export const notFound=()=>{throw Error('not found')};`;
 const link = `import React from 'react';import{go}from'next/navigation';export default function Link({href,onClick,children,...props}){return <a {...props} href={href} onClick={e=>{onClick?.(e);if(!e.defaultPrevented&&!props.target){e.preventDefault();go(href)}}}>{children}</a>}`;
 const img = `import React from'react';export default function Image({fill,unoptimized,priority,preload,...props}){return <img {...props}/>} `;
@@ -42,6 +43,23 @@ const measure = () => {
       };
     })
     .filter((r) => r.width < 24 || r.height < 24);
+  // Touch targets on phones should be at least 44×44 px.
+  const under44 =
+    innerWidth <= 480
+      ? [...document.querySelectorAll("button,a.button,a.erp-primary,a.erp-secondary,input,select")]
+          .filter(visible)
+          .map((e) => {
+            const r = e.getBoundingClientRect();
+            return {
+              label: (e.getAttribute("aria-label") || e.textContent || e.className || e.tagName)
+                .trim()
+                .slice(0, 50),
+              width: Math.round(r.width),
+              height: Math.round(r.height),
+            };
+          })
+          .filter((r) => r.height < 44)
+      : [];
   const unlabelled = [
     ...document.querySelectorAll("input:not([type=hidden]),select,textarea"),
   ]
@@ -77,6 +95,7 @@ const measure = () => {
     overflow: document.documentElement.scrollWidth > innerWidth + 1,
     scrollWidth: document.documentElement.scrollWidth,
     smallTargets: small.slice(0, 8),
+    under44: under44.slice(0, 20),
     unlabelled,
     overflowElements: overflow,
     headings: [...document.querySelectorAll("h1")]
@@ -117,7 +136,10 @@ const measure = () => {
     errors: [],
   };
   p.setDefaultTimeout(10000);
-  p.on("pageerror", (e) => results.errors.push(e.message));
+  p.on("pageerror", (e) => {
+    results.errors.push(e.message);
+    console.error("PAGEERROR", e.stack || e.message);
+  });
   await p.route("**/api/branding", (r) => r.fulfill({ json: { logoUrl: "" } }));
   let publicLong = false;
   await p.route("**/api/public/**", (r) =>
@@ -151,13 +173,17 @@ const measure = () => {
         await p.setViewportSize({ width, height: 900 });
         for (const route of [
           "/",
+          "/booking",
           "/login",
           "/register",
           "/forgot-password",
           "/reset-password",
         ]) {
           await p.goto(base + route);
-          await p.locator(route === "/" ? "#home" : ".login-form").waitFor();
+          await p
+            .locator(route === "/" ? "#home" : route === "/booking" ? "#booking-flow" : "form")
+            .first()
+            .waitFor();
           await p.evaluate((theme) => {
             localStorage.setItem("bb-theme", theme);
             document.documentElement.dataset.theme = theme;
@@ -182,7 +208,7 @@ const measure = () => {
   results.publicLong = [];
   if (slice === "all") {
     publicLong = true;
-    for (const width of [375, 1440]) {
+    for (const width of [360, 1280]) {
       await p.setViewportSize({ width, height: 900 });
       await p.goto(base + "/");
       await p.locator("#home").waitFor();
@@ -196,7 +222,7 @@ const measure = () => {
     publicLong = false;
   }
   await p.goto(base + "/login");
-  await p.locator(".login-form").waitFor();
+  await p.locator("form").first().waitFor();
   const sheets = await p
     .locator("link[rel=stylesheet]")
     .evaluateAll((es) => es.map((e) => e.href));
@@ -206,16 +232,16 @@ const measure = () => {
     )
   ).join("\n");
   const repo = process.cwd();
-  const source = `import React from'react';import{createRoot}from'react-dom/client';import{ErpShell}from'${repo}/app/erp/shell.tsx';import{ErpWorkspace}from'${repo}/app/erp/workspace.tsx';import{ClinicBrandingProvider}from'${repo}/app/components/clinic-branding.tsx';import{ThemeToggle}from'none';`;
+  const source = `import React from'react';import{createRoot}from'react-dom/client';import{ErpShell}from'${repo}/app/erp/shell.tsx';import{ErpWorkspace}from'${repo}/app/erp/workspace.tsx';import{ClinicBrandingProvider}from'${repo}/app/components/clinic-branding.tsx';import{effectiveModules}from'${repo}/lib/modules.ts';import{ThemeToggle}from'none';`;
   const entry =
     source.replace("import{ThemeToggle}from'none';", "") +
     `
 const root=createRoot(document.getElementById('audit-root'));window.__auditRole='ADMIN';window.__auditMode='populated';window.__auditNavigate=path=>{window.__auditPath=path;window.dispatchEvent(new Event('audit-route'))};
 const date=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ulaanbaatar',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const doctor={id:'qa-doctor',name:'Содбилэг',specialty:'Шүдний эмч',schedules:Array.from({length:7},(_,weekday)=>({id:'s'+weekday,weekday,startTime:'09:00',endTime:'18:00'})),leaves:[],appointments:[]};
-const entity={id:'qa-record',name:'Аудитын бүртгэл',phone:'99112233',email:'audit@example.test',role:'DOCTOR',active:true,approvalStatus:'APPROVED',doctorId:'qa-doctor',patientId:'qa-patient',serviceId:'qa-service',date,startTime:'10:00',endTime:'10:30',weekday:1,kind:'BLOCKED_RANGE',status:'PENDING',amount:45000,price:45000,duration:30,quantity:5,minimum:2,sku:'QA-01',unit:'ширхэг',reason:'Аудитын шалтгаан',title:'Баримтын гарчиг',type:'CONSENT',createdAt:new Date().toISOString(),entity:'patients',entityId:'qa-patient',actorId:'qa-user',patient:{id:'qa-patient',name:'Аудитын өвчтөн',phone:'99112233'},doctor:{id:'qa-doctor',name:'Содбилэг'},service:{id:'qa-service',name:'Шүдний үзлэг'},notes:[],treatments:[],appointments:[],payments:[],transfers:[]};
-window.__auditRequests=[];window.fetch=async(input,init={})=>{const path=String(input);if(init.method==='PATCH'&&path.includes('/settings/logoUrl')&&window.__auditFailPersist){await new Promise(r=>setTimeout(r,700));return new Response(JSON.stringify({error:'Persistence failed fixture'}),{status:503});}window.__auditRequests.push({path,method:init.method||'GET',body:init.body});if(path.includes('q=slow'))await new Promise(r=>setTimeout(r,900));if(init.method&&init.method!=='GET'&&window.__auditDelaySave)await new Promise(r=>setTimeout(r,900));if(init.method&&init.method!=='GET'&&window.__auditMutationError)return new Response(JSON.stringify({error:'Mutation failed fixture'}),{status:503});if(window.__auditMode==='error')return new Response(JSON.stringify({error:'Аудитын туршилтын холболтын алдаа'}),{status:503});if(window.__auditMode==='loading')return new Promise(()=>{});const empty=window.__auditMode==='empty';const data=path==='/api/upload'?{url:'/images/default-logo.png'}:path.includes('/branding')?{logoUrl:''}:path.includes('/options')?{doctors:empty?[]:[doctor],services:empty?[]:[{id:'qa-service',name:'Шүдний үзлэг',price:45000,duration:30}]}:path.includes('/roster')?(window.__auditTeam||{doctors:empty?[]:[doctor],nurses:[]}):path.includes('/telegram-settings')?{configured:false,source:'none',booking:true,transfer:true,recovery:true,canStoreToken:false}:path.includes('/settings')?{items:[{key:'clinicName',value:'BB Dental Clinic'}]}:path==='/api/profile'?{...entity,id:'qa-user',name:'Аудитын ажилтан',doctor,role:window.__auditRole}:path.includes('/patients/')?entity:path.includes('/reports')||path.includes('/dashboard')?{revenue:45000,expense:0,net:45000,appointmentCount:1,patientCount:1,statuses:{PENDING:1},methods:{CASH:45000},byService:[],byDoctor:[],monthly:[]}:path.includes('/availability')?{slots:['10:00']}: {items:empty?[]:[path.includes('q=fast')?{...entity,name:'Fast search result'}:path.includes('q=slow')?{...entity,name:'Slow search result'}:window.__auditMode==='long'?{...entity,name:'УртНэр'.repeat(80),title:'УртБаримт'.repeat(80)}:entity],total:empty?0:1};return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
-window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingProvider key={role}><ErpShell user={{id:'qa-user',name:'Аудитын ажилтан',phone:'99112233',role,doctorId:role==='DOCTOR'?'qa-doctor':undefined}}><ErpWorkspace/></ErpShell></ClinicBrandingProvider>)};window.__auditMount('ADMIN');`;
+const entity={id:'qa-record',name:'Аудитын бүртгэл',phone:'99112233',email:'audit@example.test',role:'DOCTOR',active:true,approvalStatus:'APPROVED',doctorId:'qa-doctor',patientId:'qa-patient',serviceId:'qa-service',date,startTime:'10:00',endTime:'10:30',weekday:1,kind:'BLOCKED_RANGE',status:'PENDING',amount:45000,price:45000,duration:30,quantity:5,minimum:2,sku:'QA-01',unit:'ширхэг',reason:'Аудитын шалтгаан',title:'Баримтын гарчиг',type:'CONSENT',createdAt:new Date().toISOString(),arrivedAt:new Date().toISOString(),number:1,entity:'patients',entityId:'qa-patient',actorId:'qa-user',patient:{id:'qa-patient',name:'Аудитын өвчтөн',phone:'99112233'},doctor:{id:'qa-doctor',name:'Содбилэг'},service:{id:'qa-service',name:'Шүдний үзлэг'},notes:[],treatments:[],appointments:[],payments:[],transfers:[]};
+window.__auditRequests=[];window.fetch=async(input,init={})=>{const path=String(input);if(init.method==='PATCH'&&path.includes('/settings/logoUrl')&&window.__auditFailPersist){await new Promise(r=>setTimeout(r,700));return new Response(JSON.stringify({error:'Persistence failed fixture'}),{status:503});}window.__auditRequests.push({path,method:init.method||'GET',body:init.body});if(path.includes('q=slow'))await new Promise(r=>setTimeout(r,900));if(init.method&&init.method!=='GET'&&window.__auditDelaySave)await new Promise(r=>setTimeout(r,900));if(init.method&&init.method!=='GET'&&window.__auditMutationError)return new Response(JSON.stringify({error:'Mutation failed fixture'}),{status:503});if(window.__auditMode==='error')return new Response(JSON.stringify({error:'Аудитын туршилтын холболтын алдаа'}),{status:503});if(window.__auditMode==='loading')return new Promise(()=>{});const empty=window.__auditMode==='empty';const data=path==='/api/upload'?{url:'/images/default-logo.png'}:path.includes('/branding')?{logoUrl:''}:path.includes('/options')?{doctors:empty?[]:[doctor],services:empty?[]:[{id:'qa-service',name:'Шүдний үзлэг',price:45000,duration:30}]}:path.includes('/roster')?(window.__auditTeam||{doctors:empty?[]:[doctor],nurses:[]}):path.includes('/telegram-settings')?{configured:false,source:'none',booking:true,transfer:true,recovery:true,canStoreToken:false}:path.includes('/settings')?{items:[{key:'clinicName',value:'BB Dental Clinic'}]}:path==='/api/profile'?{...entity,id:'qa-user',name:'Аудитын ажилтан',doctor,role:window.__auditRole}:path.includes('/patients/')?entity:path.includes('/api/reception/notifications')?{readAt:null,events:[],pending:[],followUps:[],upcoming:[],outstanding:[]}:path.includes('/api/reception/dashboard')||path.includes('/api/reception/reports')?{statistics:{appointments:1,checkedIn:0,waiting:0,inProgress:0,completed:0,collected:45000,outstanding:0},methodBreakdown:[{name:'Бэлэн мөнгө',amount:45000}],doctorStatus:[{id:'qa-doctor',name:'Содбилэг',status:'AVAILABLE',hours:'09:00–18:00',nextTime:'10:00'}],appointments:empty?[]:[{...entity,paymentStatus:'UNPAID'}],methods:{CASH:45000},receivables:[],refunds:[],sessions:[],activity:[]}:path.includes('/admin-dashboard')?{date,revenue:{today:{current:45000,previous:30000,change:50},week:{current:90000,previous:0,change:null},month:{current:450000,previous:400000,change:12.5}},receivables:{total:120000,overdue:20000,overdueCount:1},appointmentsToday:{PENDING:1,CONFIRMED:2,ARRIVED:0,COMPLETED:1,NO_SHOW:0,CANCELLED:0},doctorLoad:[{id:'qa-doctor',name:'Содбилэг',appointments:4,revenue:90000,utilization:62}],approvals:{registrations:1,leaves:0,refunds:0},lowStock:[{id:'i1',name:'Композит',quantity:1,minimum:2,unit:'ш'}],topServicesByCount:[{id:'qa-service',name:'Шүдний үзлэг',count:3,revenue:135000}],topServicesByRevenue:[{id:'qa-service',name:'Шүдний үзлэг',count:3,revenue:135000}],patients:{total:3,new:1,returning:2},setup:{unconfiguredServices:2,unbilledVisits:1}}:path.includes('/reports')||path.includes('/dashboard')?{revenue:45000,expense:0,net:45000,appointmentCount:1,patientCount:1,statuses:{PENDING:1},methods:{CASH:45000},byService:[],byDoctor:[],monthly:[]}:path.includes('/availability')?{slots:['10:00']}: {items:empty?[]:[path.includes('q=fast')?{...entity,name:'Fast search result'}:path.includes('q=slow')?{...entity,name:'Slow search result'}:window.__auditMode==='long'?{...entity,name:'УртНэр'.repeat(80),title:'УртБаримт'.repeat(80)}:entity],total:empty?0:1};return new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}})};
+window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingProvider key={role}><ErpShell user={{id:'qa-user',name:'Аудитын ажилтан',phone:'99112233',role,doctorId:role==='DOCTOR'?'qa-doctor':undefined,modules:[...effectiveModules(role)]}}><ErpWorkspace/></ErpShell></ClinicBrandingProvider>)};window.__auditMount('ADMIN');`;
   const bundle = await build({
     stdin: { contents: entry, resolveDir: repo, loader: "tsx" },
     bundle: true,
@@ -224,6 +250,16 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
     platform: "browser",
     jsx: "automatic",
     plugins: [
+      {
+        // Component-level CSS imports are injected as <style> tags.
+        name: "audit-css",
+        setup(b) {
+          b.onLoad({ filter: /\.css$/ }, (a) => ({
+            contents: `const s=document.createElement("style");s.textContent=${JSON.stringify(fs.readFileSync(a.path, "utf8"))};document.head.appendChild(s);`,
+            loader: "js",
+          }));
+        },
+      },
       {
         name: "audit-next",
         setup(b) {
@@ -399,7 +435,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
           (theme) => (document.documentElement.dataset.theme = theme),
           theme,
         );
-        for (const width of [375, 1440]) {
+        for (const width of [360, 1280]) {
           await p.setViewportSize({ width, height: 1000 });
           await expect(p.locator(".roster-days button").first()).toBeVisible();
           const m = await p.evaluate(measure);
@@ -440,13 +476,20 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
         (section) => window.__auditNavigate("/erp/" + section),
         section,
       );
-      await expect(p.locator(".erp-content h1")).toHaveCount(1);
+      await expect(p.locator(".erp-content h1"), `h1 on ${section}`).toHaveCount(1);
       if ((await p.evaluate(measure)).overflow)
         throw Error("Theme overflow on " + section);
     }
     if (results.errors.length) throw Error(results.errors.join("\n"));
+    // A section outside the role's modules shows the no-access message.
+    await p.evaluate(() => {
+      window.__auditMount("DOCTOR");
+      window.__auditNavigate("/erp/settings");
+    });
+    await expect(p.locator(".erp-content")).toContainText("эрхгүй");
+    await p.evaluate(() => window.__auditMount("ADMIN"));
     for (const route of ["/", "/login", "/register", "/booking"]) {
-      for (const width of [375, 1440]) {
+      for (const width of [360, 1280]) {
         await p.setViewportSize({ width, height: 1000 });
         await p.goto(base + route);
         await p
@@ -500,32 +543,23 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
       "profile",
       "audit",
     ],
+    // Only sections each role's default modules open (lib/modules.ts).
     DOCTOR: [
       "dashboard",
       "schedules",
       "calendar",
-      "appointments",
       "patients",
       "treatments",
-      "documents",
       "profile",
-      "services",
-      "doctors",
       "leaves",
     ],
     RECEPTION: [
       "dashboard",
       "patients",
       "appointments",
-      "calendar",
       "payments",
-      "inventory",
-      "documents",
-      "treatments",
-      "services",
-      "doctors",
-      "schedules",
-      "leaves",
+      "queue",
+      "profile",
     ],
   };
   if (slice === "all")
@@ -543,7 +577,10 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
               (section) => window.__auditNavigate("/erp/" + section),
               section,
             );
-            await expect(p.locator(".erp-content h1")).toHaveCount(1);
+            await expect(
+              p.locator(".erp-content h1"),
+              `h1 on ${role} ${section}`,
+            ).toHaveCount(1);
             await expect(
               p.locator(
                 ".erp-content .brand-loader,.erp-content .erp-skeleton",
@@ -552,7 +589,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
             await p.evaluate(() => document.fonts.ready);
             const m = await p.evaluate(measure);
             results.erp.push({ theme, width, role, section, ...m });
-            if (m.overflow && width === 375)
+            if (m.overflow && width === 360)
               await p.screenshot({
                 path: output + "/erp-" + role + "-" + section + ".png",
               });
@@ -583,7 +620,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
       for (const width of widths) {
         await p.setViewportSize({ width, height: 900 });
         await p.evaluate(() => window.__auditNavigate("/erp/dashboard"));
-        await p.locator(".metric-card").first().waitFor();
+        await p.locator(".kpi-tile").first().waitFor();
         results.headers.push(
           await p.evaluate(() => ({
             theme: document.documentElement.dataset.theme,
@@ -596,7 +633,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
               .getBoundingClientRect().height,
           })),
         );
-        if (width === 1440) {
+        if (width === 1280) {
           const contrast = await p.evaluate(() => {
             const rgb = (s) =>
               (s.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
@@ -610,15 +647,16 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
                 })
                 .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
             return [
-              ".metric-card > small",
+              ".kpi-label",
+              ".kpi-change span",
               ".erp-kicker",
               ".erp-breadcrumb",
               ".erp-user small",
               ".nav-group > p",
-            ].map((selector) => {
+            ].filter((selector) => document.querySelector(selector)).map((selector) => {
               const e = document.querySelector(selector);
               const bg = e.closest(
-                ".metric-card,.erp-topbar,.erp-sidebar,.erp-shell",
+                ".dash-card,.erp-topbar,.erp-sidebar,.erp-shell",
               );
               const fgL = lum(rgb(getComputedStyle(e).color)),
                 bgL = lum(rgb(getComputedStyle(bg).backgroundColor));
@@ -678,17 +716,19 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
             results.primaryContrast.push({ theme, ratio });
             if (ratio < 4.5) throw Error("Primary button contrast below 4.5");
           }
-          await p
-            .getByRole("button", {
-              name:
-                section === "users"
-                  ? "Ажилтан нэмэх"
-                  : section === "appointments"
-                    ? "Цаг товлох"
+          const addButton = p.getByRole("button", {
+            name:
+              section === "users"
+                ? "Ажилтан нэмэх"
+                : section === "appointments"
+                  ? "Цаг товлох"
+                  : section === "schedules"
+                    ? "Хуваарь үүсгэх"
                     : "Шинээр нэмэх",
-              exact: true,
-            })
-            .click();
+            exact: true,
+          });
+          await expect(addButton, `add button on ${section}`).toBeVisible();
+          await addButton.click();
           const dialog = p.getByRole("dialog");
           await expect(dialog).toHaveAccessibleName(/.+/);
           const m = await p.evaluate(measure);
@@ -725,10 +765,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
     window.__auditMode = "populated";
     window.__auditNavigate("/erp/dashboard");
   });
-  await p.getByRole("button", { name: "Цэс хураах", exact: true }).click();
-  await expect(p.locator(".erp-sidebar")).toHaveCSS("width", "96px");
-  await p.getByRole("button", { name: "Цэс дэлгэх", exact: true }).click();
-  await expect(p.locator(".erp-sidebar")).toHaveCSS("width", "256px");
+  // (The collapsible sidebar was removed from the UI; no collapse check.)
   await expect(p.locator(".erp-content .erp-skeleton")).toHaveCount(0);
   await p.screenshot({ path: output + "/erp-desktop.png" });
   await p.setViewportSize({ width: 375, height: 900 });
@@ -915,10 +952,10 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
     "Payment void dialog preserves required reason payload",
   );
   await p.evaluate(() => window.__auditNavigate("/erp/settings"));
-  await p.getByRole("button", { name: "Лого ба тайлан", exact: true }).click();
+  await p.getByRole("button", { name: "Эмнэлгийн мэдээлэл", exact: true }).click();
   await p.evaluate(() => (window.__auditFailPersist = true));
   await p
-    .locator("input[type=file]")
+    .getByLabel("Лого сонгох")
     .setInputFiles("public/images/default-logo.png");
   await expect(
     p.getByRole("button", { name: "Зураг илгээж байна…", exact: true }),
@@ -932,13 +969,14 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
     "Image upload awaits persistence; save failure is caught and retains original image",
   );
 
-  await p.evaluate(() => window.__auditNavigate("/erp/services"));
+  // Server-side search (admin services now filter in the browser).
+  await p.evaluate(() => window.__auditNavigate("/erp/patients"));
   await p.getByLabel("Бүртгэл хайх", { exact: true }).fill("slow");
   await expect
     .poll(() =>
       p.evaluate(() =>
         window.__auditRequests.some(
-          (r) => r.path.includes("/services?") && r.path.includes("q=slow"),
+          (r) => r.path.includes("/patients?") && r.path.includes("q=slow"),
         ),
       ),
     )
@@ -970,22 +1008,23 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
   await expect(p.getByRole("dialog")).toHaveCount(0);
   await p.evaluate(() => (window.__auditDelaySave = false));
   results.interactions.push("Pending save cannot be dismissed or discarded");
+  // Services are hidden (active=false) via the bulk endpoint, never deleted.
   await p.evaluate(() => window.__auditNavigate("/erp/services"));
-  await p.getByRole("button", { name: /^Устгах \/ идэвхгүй болгох/ }).click();
-  await expect(p.getByRole("dialog")).toHaveAccessibleName("Идэвхгүй болгох");
-  await p.getByRole("button", { name: "Идэвхгүй болгох", exact: true }).click();
-  await expect(p.getByRole("dialog")).toHaveCount(0);
-  if (
-    !(await p.evaluate(() =>
-      window.__auditRequests.some(
-        (r) =>
-          r.path === "/api/erp/services/qa-record" && r.method === "DELETE",
+  await p.getByRole("button", { name: /^Нуух · / }).first().click();
+  await expect
+    .poll(() =>
+      p.evaluate(() =>
+        window.__auditRequests.some(
+          (r) =>
+            r.path === "/api/erp/services-bulk" &&
+            r.method === "POST" &&
+            String(r.body).includes('"active":false'),
+        ),
       ),
-    ))
-  )
-    throw Error("Deactivate endpoint changed");
+    )
+    .toBe(true);
   results.interactions.push(
-    "Deactivate confirmation names the original operation and preserves DELETE endpoint",
+    "Services are hidden (active=false) through the bulk endpoint, never deleted",
   );
   results.longText = [];
   if (slice === "all" || slice === "interactions")

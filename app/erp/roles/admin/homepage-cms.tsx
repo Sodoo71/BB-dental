@@ -51,6 +51,7 @@ export function HomepageCms({
         <ImageUpload
           value={values.heroImageUrl || ""}
           purpose="hero"
+          label="Нүүр зураг сонгох"
           onChange={(value) => setValues((v) => ({ ...v, heroImageUrl: value }))}
         />
         <small>Зураг хоосон бол эмнэлгийн лого харагдана.</small>

@@ -8,11 +8,14 @@ export default function ImageUpload({
   onChange,
   purpose = "doctors",
   onBusyChange,
+  label = "Зураг сонгох",
 }: {
   value: string;
   onChange: (url: string) => void | Promise<void>;
   purpose?: "doctors" | "services" | "logo" | "hero";
   onBusyChange?: (busy: boolean) => void;
+  /** Accessible name; distinct when several uploads share a page. */
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -49,7 +52,7 @@ export default function ImageUpload({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
-          aria-label="Зураг сонгох"
+          aria-label={label}
           onChange={async (e) => {
             const input = e.currentTarget;
             const file = input.files?.[0];

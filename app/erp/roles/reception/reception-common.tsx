@@ -1,6 +1,6 @@
 "use client";
-import { type ReactNode } from "react";
-import { type Field } from "../../ui";
+import { useRef, type ReactNode } from "react";
+import { useTableLabels, type Field } from "../../ui";
 export const labels: Record<string, string> = {
   dashboard: "Хяналтын самбар",
   patients: "Өвчтөний бүртгэл",
@@ -60,6 +60,8 @@ export function Table({
   headers: string[];
   children: ReactNode;
 }) {
+  const tableRef = useRef<HTMLTableElement>(null);
+  useTableLabels(tableRef, headers);
   return (
     <div
       className="reception-table"
@@ -67,7 +69,7 @@ export function Table({
       role="region"
       aria-label="Мэдээллийн хүснэгт"
     >
-      <table>
+      <table ref={tableRef}>
         <thead>
           <tr>
             {headers.map((h) => (

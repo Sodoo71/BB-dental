@@ -3553,3 +3553,34 @@ html .login-form :is(input, select) {
   .sticky-confirm-btn { padding: 12px 20px; font-size: 14px; }
 }
 
+
+/* ------------------------------------------------------------------
+   Phase 8 — public touch targets & focus (phones)
+   ------------------------------------------------------------------ */
+.public-home :is(a, button, input, select, textarea):focus-visible,
+.auth-portal :is(a, button, input, select):focus-visible {
+  outline: 3px solid var(--brand, #0f766e);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .public-home :is(a.button, .button, button, .inline-all-booking-link, .core-service-link, .change-date-link, .header-book, .map-external-link, .location-tel, .quick-slot-pill),
+  .public-home .footer-contact a,
+  .public-home .main-nav a,
+  .auth-portal :is(a, button),
+  .login-form-side :is(a, button) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .public-home .footer-contact a {
+    display: flex;
+  }
+}
+@media (max-width: 767px) {
+  .theme-switcher button,
+  .auth-mode-switch button,
+  .auth-mode-switch a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -915,3 +915,28 @@ export function EntityForm({
     </form>
   );
 }
+
+/**
+ * Copies each column header onto its cells as `data-label`, so tables can be
+ * shown as labelled cards on phones (see .erp-table / .reception-table CSS).
+ */
+export function useTableLabels(
+  ref: React.RefObject<HTMLTableElement | null>,
+  headers: readonly string[],
+) {
+  useEffect(() => {
+    const table = ref.current;
+    if (!table) return;
+    const apply = () =>
+      table.querySelectorAll("tbody tr").forEach((row) =>
+        Array.from(row.children).forEach((cell, index) => {
+          if (headers[index] && !cell.hasAttribute("data-label"))
+            cell.setAttribute("data-label", headers[index]);
+        }),
+      );
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(table, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [ref, headers]);
+}

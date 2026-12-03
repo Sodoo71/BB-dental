@@ -459,7 +459,7 @@ export default function DoctorHome() {
                   Календарь нээх
                 </Link>
               </div>
-              {summary.data?.upcoming.length ? (
+              {summary.data?.upcoming?.length ? (
                 <ul>
                   {summary.data.upcoming.map((item) => (
                     <li key={item.id}>

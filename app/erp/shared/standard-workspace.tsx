@@ -700,9 +700,11 @@ export function WorkspaceData({ module }: { module: string }) {
                     {items.map((item) => (
                       <tr key={item.id || item.key}>
                         {cells(module, item, showPatient).map((cell, i) => (
-                          <td key={i}>{cell}</td>
+                          <td key={i} data-label={columns(module)[i]}>
+                            {cell}
+                          </td>
                         ))}
-                        <td>
+                        <td data-label="Үйлдэл">
                           <div
                             className="row-actions"
                             role="group"

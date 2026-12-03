@@ -64,6 +64,8 @@ export default function AdminDashboard() {
   const { data, error, loading, retry } = useResource<Dashboard>("/api/erp/admin-dashboard");
   if (error) return <Feedback retry={retry}>{error}</Feedback>;
   if (loading || !data) return <LoadingSkeleton />;
+  if (!data.revenue || !data.receivables)
+    return <Feedback retry={retry}>Самбарын өгөгдөл буруу байна.</Feedback>;
   const d = data;
   const approvalsTotal = d.approvals.registrations + d.approvals.leaves + d.approvals.refunds;
   const returningShare = d.patients.total

@@ -559,15 +559,20 @@ export function ErpShell({
       }
     };
     document.addEventListener("keydown", onKey);
+    const opener = menuRef.current;
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
       if (theme) theme.inert = previousInert || false;
+      // Return keyboard focus to the menu button that opened the drawer.
+      opener?.focus({ preventScroll: true });
     };
   }, [drawerOpen]);
   return (
     <UserContext.Provider value={user}>
-      <div className={`erp-shell${doctorWorkspace ? " erp-shell-doctor" : ""}`}>
+      <div
+        className={`erp-shell role-${user.role.toLowerCase()}${doctorWorkspace ? " erp-shell-doctor" : ""}`}
+      >
         <a href="#erp-main-content" className="skip-link" inert={drawerOpen}>
           Үндсэн агуулга руу очих
         </a>

@@ -457,8 +457,8 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               <span>{label}</span>
               <strong>
                 {["collected", "outstanding"].includes(key)
-                  ? money(data.data!.statistics[key])
-                  : data.data!.statistics[key]}
+                  ? money(data.data!.statistics?.[key] ?? 0)
+                  : (data.data!.statistics?.[key] ?? 0)}
               </strong>
             </article>
           ))}

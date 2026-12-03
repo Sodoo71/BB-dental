@@ -920,7 +920,7 @@ test("admin uploads service images and a PDF logo from the UI", async ({
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.goto("/erp/settings");
   await page
-    .getByRole("button", { name: "Лого ба тайлан", exact: true })
+    .getByRole("button", { name: "Эмнэлгийн мэдээлэл", exact: true })
     .click();
   await page
     .locator('input[type="file"]')

@@ -97,7 +97,7 @@ export function DashboardOperations({
         ) : notifications.loading ? (
           <LoadingSkeleton />
         ) : (
-          notifications.data?.events
+          (notifications.data?.events ?? [])
             .filter(
               (e) =>
                 !notifications.data?.readAt ||
