@@ -1,0 +1,828 @@
+==============================================================================
+ХЭСЭГ 1: BB_DENTAL_FULL_SYSTEM_AUDIT_MN.md
+==============================================================================
+
+# BB Dental V2 — системийн аудит
+
+**Огноо:** 2026-11-27  
+**Аудитын төрөл:** одоогийн working tree-д хийсэн read-only source audit  
+**Төлөв:** код болон өгөгдлийн санг өөрчлөөгүй; аудитын баримтжуулалтыг шинээр үүсгэсэн.
+
+## Удирдлагын хураангуй
+
+BB Dental V2 нь Next.js App Router, React, TypeScript, Prisma/PostgreSQL дээр ажиллах нийтийн booking болон ажилтны ERP систем. Кодын шалгалтаар `ADMIN`, `DOCTOR`, `RECEPTION` гэсэн гурван ажилтны role байна. Нийтийн хэрэглэгч booking, booking lookup, бүртгэл/нэвтрэлтийн урсгал ашиглаж болох боловч нэвтэрдэг `USER` эсвэл `PATIENT` role, өвчтөний өөрийн кабинет илрээгүй.
+
+Үндсэн үйлдлүүдийн handler, route болон Prisma-д хандах зам кодод тодорхойлогдсон. Гэхдээ энэхүү аудитад браузерын бүх товчийг дарж, бодит database эсвэл live интеграцтай холбон туршаагүй. Тиймээс “handler байна” гэдэг нь production-д ажилласны баталгаа биш. Тодорхой алдаа/эрсдэлүүд:
+
+1. **HIGH:** `DOCTOR`-ийн global search нь `patientScope` хэрэглэхгүйгээр өвчтөн, үзлэг, эмчилгээ, авлагын өгөгдөл буцаах боломжтой.
+2. **HIGH:** нийтийн `returning-contact` API нь утас эзэмшигчийг баталгаажуулахгүйгээр өвчтөн болон асран хамгаалагчийн мэдээлэл буцаана.
+3. **HIGH:** invoice-ийн `discount` талбар нийт дүнг бодоход хасагддаггүй.
+4. **MEDIUM:** intercom `HANDOFF_INVOICE` хүсэлт нь runtime schema validation-гүйгээр draft invoice үүсгэхэд ашиглагдана.
+5. **MEDIUM:** dashboard-ийн орлого, авлага, refund үзүүлэлтүүд хугацаа/төлөвийн өөр өөр суурьтай; invoice discount нь бодит тооцоонд ороогүй.
+6. **MEDIUM:** 11–12 хуваарилалттай төлбөрийн idempotent retry нь түлхүүрийг lexicographic дарааллаар харьцуулснаас хүчинтэй retry-г буцаах эрсдэлтэй.
+7. **MEDIUM:** tariff import нь файл/мөрийн илэрхий хязгааргүй, transaction-гүй мөр мөрөөр бичдэг.
+
+Нэмэлт дэлгэрэнгүй:
+
+- [UI хуудас, role ба үйлдлийн аудит](docs/code-audit/01-pages-ui-actions.md)
+- [API, authentication, authorization ба security](docs/code-audit/02-api-auth-security.md)
+- [Prisma schema, ER diagram ба санхүү](docs/code-audit/03-database-finance.md)
+- [Business workflow, UI/UX, QA ба кодын чанар](docs/code-audit/04-workflows-qa-quality.md)
+
+## Хүрээ, аргачлал ба хязгаарлалт
+
+- Route/component/API/schema, тэдгээрийн handler-ийг уншиж, frontend-ийн API дуудлагыг backend-ийн route dispatch болон Prisma query-тэй тулгав.
+- Үндсэн route, resource, action тус бүрийн зориулалт ба кодын замыг тайланд оруулав. Хүснэгтэн UI-д өгөгдлөөс үүсэх мөр бүрийн ижил action товчийг нэг control type гэж тооцсон; жишээ нь өвчтөн бүрийн “Карт харах” товчийг бүх өвчтөнөөр давтаж жагсаагаагүй.
+- UI control бүрийг browser дээр дарж шалгаагүй. API-ийн success/error response-ийг live серверээр баталгаажуулаагүй.
+- Нууц агуулж болзошгүй `.env` файлыг уншаагүй; нууц утга тайланд байхгүй.
+- Migration, seed, database query/update, production өгөгдлийн өөрчлөлт хийгээгүй. Dependency суулгаагүй.
+- Ажлын эхэнд Git working tree цэвэр биш байсан: өмнөх өөрчлөлттэй/untracked application файлууд, өөрчлөгдсөн API/lib/package файлууд болон устсан test файлууд байв. Аудит тэдгээрийг буцаагаагүй. Энэ тайлан одоогийн working tree-г дүрсэлнэ; clean release commit-тэй яг ижил гэж батлаагүй.
+- `docs/` дахь өмнөх тайлангуудыг одоогийн кодын баталгаа гэж үзээгүй.
+
+## Role / permission matrix — хураангуй
+
+| Эрх                | UI route / боломж                                                                                                                                     | API-ийн кодоор тогтоосон гол хязгаар                                                                                | Төлөв                                             |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| **ADMIN**          | Тайлан, календарь, өвчтөн, эмчилгээ, санхүү, бараа материал, тохиргоо; нэмэлтээр ажилтан, эмч, үйлчилгээ, audit, цаг/чөлөө, төлбөр, queue зэрэг route | Зарим resource болон report/export нь зөвхөн ADMIN; бусад write үйлдэл тус тусын role gate-тэй                      | Хэрэгжсэн; runtime шалгаагүй                      |
+| **DOCTOR**         | Dashboard, календарь, өвчтөний карт, эмчилгээ, ажлын цаг; чөлөө болон профайл руу URL-аар                                                             | Өөрийн эмчийн ID, өвчтөний хамаарал/шилжүүлгээр scope хийх ёстой. Global search дээр scope алдсан HIGH finding бий  | Хэрэгжсэн; scope-ийн нэг зөрчил кодоор батлагдсан |
+| **RECEPTION**      | Dashboard, цаг, дараалал, өвчтөн, POS; visits, transactions, receivables, notifications нэмэлт route                                                  | `/api/reception/*` нь RECEPTION-only. Клиникийн мэдээлэл болон төлбөрийн legacy endpoint-үүд хязгаарлагдана         | Хэрэгжсэн; runtime шалгаагүй                      |
+| **USER / PATIENT** | Нийтийн `/`, `/booking`, `/my-bookings`; login/register нь ажилтны портал                                                                             | Authenticated patient role/кабинет байхгүй. Booking lookup утсаар; хэрэглэгч өөрөө booking цуцлах/засах UI илрээгүй | Нийтийн хэсэг байна; patient portal байхгүй       |
+
+Дэлгэрэнгүй role navigation болон API authorization-ийг [01](docs/code-audit/01-pages-ui-actions.md), [02](docs/code-audit/02-api-auth-security.md)-оос үзнэ.
+
+## Онцлох security болон мөнгөний эрсдэл
+
+Энэ бол хамгаалалтын аудит; халдлага хийх заавар/алхам оруулаагүй. Severity нь кодын нөлөөлөлд тулгуурласан бөгөөд бодит өгөгдөл өртсөн гэсэн үг биш.
+
+| Severity       | Finding                                                                                            | Кодын нотолгоо                                                        | Үндсэн нөлөө                                                                            |
+| -------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **HIGH**       | Doctor global search-д өвчтөний scope хэрэгжээгүй                                                  | `app/api/erp/global-search/route.ts:8-83`; scope: `lib/auth.ts:70-88` | Өвчтөний холбоо барих, үзлэг/эмчилгээ, авлагын мэдээлэл илүү өргөн хүрээнд буцах эрсдэл |
+| **HIGH**       | Нийтийн returning-contact API утас эзэмшигчийг баталгаажуулахгүйгээр профайл өгөгдөл буцаана       | `app/api/public/[action]/route.ts:159-179`                            | Нэр, төрсөн огноо, хүйс, асран хамгаалагчийн өгөгдөл задрах эрсдэл                      |
+| **HIGH**       | Invoice discount нийт дүнгээс хасагдахгүй                                                          | `lib/reception.ts:219-248`; `prisma/schema.prisma:385-403`            | Хөнгөлөлттэй invoice-ийн төлбөрийн дүн буруу байх                                       |
+| **MEDIUM**     | Intercom handoff нь caller-аас ирсэн утгыг runtime schema validation-гүй draft invoice-д хэрэглэнэ | `app/api/erp/intercom/route.ts:67-126,157-171`                        | Буруу/итгэлгүй мэдээлэлтэй draft санхүүгийн бүртгэл үүсэх                               |
+| **MEDIUM**     | Tariff import хязгааргүй файл уншиж, transaction-гүйгээр мөр бүрийг бичнэ                          | `app/api/erp/tariff/import/route.ts:6-84`                             | Нөөц их зарцуулах, import дундаас алдахад хэсэгчилсэн өөрчлөлт үлдэх                    |
+| **MEDIUM**     | 11–12 allocation retry-ийн ordering зөрөх боломжтой                                                | `lib/reception.ts:258-276`; `lib/reception-domain.ts:78-84`           | Зөв retry-г idempotent давхардал гэж танихгүй байх                                      |
+| **LOW–MEDIUM** | Login limit зөвхөн phone-д суурилсан тул тухайн дугаарт түр нэвтрэх саад үүсгэж болох              | `app/api/auth/[action]/route.ts:90-93`; `lib/auth.ts:59-68`           | Нэг хэрэглэгчид чиглэсэн availability эрсдэл                                            |
+
+Бусад security хүснэгт болон зөвлөмж [02-api-auth-security.md](docs/code-audit/02-api-auth-security.md)-д байна.
+
+## Эцсийн статистик
+
+| Үзүүлэлт                                       | Аудитаар баталгаажсан тоо / төлөв                                                                                                                                |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Шинжилсэн файлын тоо                           | Бүх уншсан файлын unique тоог instrumentation хийгээгүй тул **яг тоо тодорхойгүй**; хийсвэр тоо өгөөгүй                                                          |
+| App page route pattern                         | **8**: нийтийн/auth/booking болон ERP optional catch-all                                                                                                         |
+| ERP destination                                | **24** (dashboard + section destinations, source audit-ийн route count)                                                                                          |
+| UI action бүлэг                                | **16** өөр төрлийн бүлэг; өгөгдлөөс давтагддаг товчны нийт instance тоог route-ийн live өгөгдөлгүйгээр тоолох боломжгүй                                          |
+| API handler file                               | **13** `route.ts` файл                                                                                                                                           |
+| API dispatch branch                            | **127** method/resource/action branch (динамик ID, optional path зэргийг багтаасан URL-ийн unique count биш)                                                     |
+| Prisma model                                   | **29**                                                                                                                                                           |
+| Тестийн харагдах эх сурвалж                    | **2** E2E spec; **6** тусгай test script                                                                                                                         |
+| Ажилласан гэж runtime баталгаажсан control/API | Энэ аудитад **0** — browser/test/db ажиллагаа зориудаар ажиллуулаагүй                                                                                            |
+| Кодод handler/route нь тодорхойлогдсон         | Олон нийтэд болон ERP-д шаардлагатай гол workflow-ууд; дээрх **127 dispatch branch** гэсэн тодорхойлолтоор                                                       |
+| Дутуу/байхгүй                                  | Нэвтэрдэг USER/PATIENT role/portal; public хэрэглэгчийн booking засах/цуцлах UI; commission хувь тооцох schema/formula кодын шалгалтаар олдоогүй                 |
+| Ажиллахгүй байх магадлал өндөр                 | Invoice discount тооцоонд хэрэгжээгүй; Doctor global search scope зөрүү; 11–12 allocation retry edge case                                                        |
+| Баталгаажаагүй                                 | Production эрх, өгөгдөл, migration state, external Telegram/Cloudinary/SMTP, database concurrency, бүх responsive/keyboard/modal болон бүх API-ийн live response |
+
+**Энэ тайлан нь кодын хэрэгжилтийн зураглал ба эрсдэлийн аудит юм. Production readiness, penetration test эсвэл санхүүгийн бүртгэлийн нийцлийн гэрчилгээ биш.**
+
+
+==============================================================================
+ХЭСЭГ 2: docs/code-audit/01-pages-ui-actions.md
+==============================================================================
+
+# 01 — Хуудас, role ба UI үйлдлийн аудит
+
+**Эх сурвалжийн төрөл:** static source audit. Button/keyboard/modal бүрийг browser дээр дараагүй; API-ийн reference нь frontend code дээрх request-ийг л батална. Backend-ийн бодит шалгалт, хадгалалт [02](02-api-auth-security.md)-д байна. Давтагддаг хүснэгтийн row action-уудыг action type тус бүрээр нэг удаа бүртгэв.
+
+## Route inventory
+
+| Route                 | Нэвтрэх role                                          | Зорилго / гол input                                         | Гол component, эх сурвалж                                                                                             |
+| --------------------- | ----------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `/`                   | Нийтийн                                               | Үйлчилгээ, эмч, эмнэлгийн мэдээлэл, quick booking           | `app/page.tsx:4`; `app/components/home-page.tsx:29-254`; `home-catalog.tsx:52-151`; `inline-quick-booking.tsx:94-219` |
+| `/login`              | Нийтийн                                               | Ажилтны утас/нууц үгийн нэвтрэлт                            | `app/login/page.tsx:9`; `auth-portal.tsx:79-112,349-423`                                                              |
+| `/register`           | Нийтийн                                               | Ажилтны эрх хүсэх бүртгэл                                   | `app/register/page.tsx:7`; `auth-portal.tsx:194-231,423-585`                                                          |
+| `/forgot-password`    | Нийтийн                                               | Утас, Telegram сувагтай нууц үг сэргээх хүсэлт              | `app/forgot-password/page.tsx:7`; `auth-portal.tsx:233-261,585-642`                                                   |
+| `/reset-password`     | Нийтийн                                               | Reset token, шинэ нууц үг                                   | `app/reset-password/page.tsx:7`; `auth-form.tsx:90-216`                                                               |
+| `/booking`            | Нийтийн                                               | Үйлчилгээ → эмч/өдөр/цаг → холбоо барих мэдээлэл → захиалга | `app/booking/page.tsx:14-30`; `public-clinic.tsx:73-705`                                                              |
+| `/my-bookings`        | Нийтийн                                               | Утасны дугаараар захиалгын жагсаалт харах                   | `app/my-bookings/page.tsx:34-194`                                                                                     |
+| `/erp/[[...section]]` | Session шаардлагатай, route allowlist-ээр role ялгана | ERP dashboard/module-ууд                                    | `app/erp/[[...section]]/page.tsx:9-38`; `app/erp/layout.tsx:6-24`                                                     |
+| Error / not-found     | Бүх хэрэглэгч                                         | Retry эсвэл home руу буцах                                  | `app/error.tsx:2-14`; `app/not-found.tsx:2-11`                                                                        |
+
+ERP catch-all нь аудитын route count-оор dashboard-тай нийлээд **24 destination** хүлээн авна. Role-ийн харагдах навигаци, URL allowlist нь `app/erp/shell.tsx:64-245`-д байна.
+
+### Role тус бүрийн ERP destinations
+
+- **DOCTOR:** nav дээр dashboard, calendar, patients, treatments, schedules. URL allowlist-д leaves, profile мөн орно.
+- **RECEPTION:** dashboard, appointments, queue, patients, payments. URL allowlist-д visits, transactions, receivables, notifications, profile мөн орно.
+- **ADMIN:** reports, calendar, patients, treatments, finance, inventory, settings. URL allowlist-д dashboard, expenses, users, services, doctors, audit, schedules, leaves, payments, appointments, queue, profile мөн орно.
+- `profile` бүх role-д зөвшөөрөгдсөн. Дэлгэц дээр цэсгүй route зөвхөн цэс нууснаар хамгаалагдахгүй; API-ийн сервер талын permission нь тусдаа.
+- Workspace доторх `movements` нь барааны хөдөлгөөний **form resource**; frontend route allowlist-д тусдаа page destination гэж ороогүй (`app/erp/[[...section]]/page.tsx:9-38`).
+
+## Тус тусын UI controls ба кодын үр дүн
+
+Доорх мөр бүр нэг distinct control/action intent-ийг илэрхийлнэ. `Баталгаажаагүй` гэдэг нь handler source-д байгаа боловч live click/request/DB response туршаагүй гэсэн үг.
+
+### Нийтийн нүүр ба захиалга
+
+| Элемент                        | Зориулалт / дарахад болох үйлдэл            | Function / API / өгөгдөл                                                            | UI үр дүн, алдаа ба зөвшөөрөл               | Төлөв               |
+| ------------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------- | ------------------- |
+| Брэнд / home холбоос           | Нүүр рүү очих                               | Next `Link`; API/DB үгүй                                                            | Route navigation                            | Source-оор байна    |
+| Нүүрийн хэсгийн холбоосууд     | Үйлчилгээ, эмч, холбоо барих хэсэг рүү очих | Anchor navigation; API/DB үгүй                                                      | Нүүрийн дотор шилжинэ                       | Source-оор байна    |
+| Гар утасны menu toggle         | Mobile navigation нээх/хаах                 | `setMenuOpen`; `home-page.tsx:29-117`                                               | Menu state солигдоно                        | Browser шалгаагүй   |
+| Цаг захиалах холбоос           | Booking page нээх                           | Link; `/booking`                                                                    | Booking-ийн 1-р алхам                       | Source-оор байна    |
+| Миний цаг шалгах холбоос       | `/my-bookings` нээх                         | Link; API дуудахгүй                                                                 | Утасны lookup form                          | Source-оор байна    |
+| Ажилтны нэвтрэх холбоос        | `/login` нээх                               | Link                                                                                | Staff auth portal                           | Source-оор байна    |
+| Утас / имэйл / газрын зураг    | Утасдах, имэйл бичих, газрын зураг нээх     | `tel:`, `mailto:`, map холбоос                                                      | Гадаад app/browser нээнэ                    | Live link шалгаагүй |
+| Theme сонгогч                  | Өнгөний theme солих                         | Client state/local theme; API үгүй (`theme-toggle.tsx:31-45`)                       | UI theme өөрчлөгдөнө                        | Browser шалгаагүй   |
+| Үйлчилгээ/эмчийн “дэлгэрэнгүй” | Каталогийг нээх/дэлгэрүүлэх                 | `/api/public/catalog`; `home-catalog.tsx:52-151`                                    | Loading/error/retry, дэлгэрсэн жагсаалт     | API баталгаажаагүй  |
+| “Цааш үзэх”                    | Үйлчилгээний жагсаалтыг өргөжүүлэх          | Component state                                                                     | Нэмэлт мөр/карт харагдана                   | Browser шалгаагүй   |
+| Үйлчилгээ сонгох               | Захиалгыг тухайн service-д урьдчилан сонгох | Booking link/query                                                                  | `/booking` рүү сонгосон service-тэй шилжинэ | Source-оор байна    |
+| Эмч сонгох холбоос             | Захиалгыг тухайн эмчид урьдчилан сонгох     | Booking link/query                                                                  | `/booking` рүү сонгосон doctor-той шилжинэ  | Source-оор байна    |
+| Quick-booking concern сонголт  | Зовиур/үйлчилгээний ангилал сонгох          | `/api/public/catalog`, `/api/public/suggestions`; `inline-quick-booking.tsx:94-219` | Slot санал loading/error state              | API баталгаажаагүй  |
+| Quick-booking slot сонголт     | Санал болгосон өдөр/цагийг сонгох           | Client state; дараа booking руу                                                     | Сонгосон slot хадгалагдана                  | Browser шалгаагүй   |
+| Quick booking үргэлжлүүлэх     | Сонголтыг booking page руу авчрах           | Link/navigation                                                                     | `/booking`                                  | Source-оор байна    |
+
+### Public booking, lookup, authentication
+
+| Элемент                                        | Зориулалт / дарахад болох үйлдэл  | Function / API / өгөгдөл                                                                                    | UI үр дүн, алдаа ба зөвшөөрөл                       | Төлөв                                     |
+| ---------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------- |
+| Booking page-ийн home холбоос                  | Нүүрт буцах                       | Link; API үгүй                                                                                              | `/` рүү очно                                        | Source-оор байна                          |
+| Booking page-ийн утасны холбоос                | Клиник рүү залгах                 | `tel:` link                                                                                                 | Утасны app нээнэ                                    | Live шалгаагүй                            |
+| Concern сонгох                                 | 1-р алхмын шүүлтүүр сонгох        | `PublicClinic` local state                                                                                  | Үйлчилгээний санал шүүгдэнэ                         | Browser шалгаагүй                         |
+| Каталог дэлгэх/хураах                          | Бүх үйлчилгээний тариф харах      | Local toggle; `/api/public/catalog`-аас өгөгдөл                                                             | Каталог дэлгэж/хаана                                | API баталгаажаагүй                        |
+| Service сонгох                                 | Захиалах үйлчилгээг оноох         | Local selection                                                                                             | 2-р алхамд очих боломж бүрдэнэ                      | Browser шалгаагүй                         |
+| Doctor сонгох                                  | Үйлчилгээ авах эмч сонгох         | Catalog option; боломжит эмч                                                                                | Slot санал шинэчлэх                                 | API баталгаажаагүй                        |
+| Date сонгох / өмнөх-сараа солих                | Захиалах өдөр олох                | `availability-calendar.tsx:34-102`; `/api/public/calendar` ба suggestions                                   | Өдөр сонгоно; loading/error/retry                   | API баталгаажаагүй                        |
+| Цаг сонгох                                     | Сул цаг сонгох                    | `/api/public/suggestions`; `public-clinic.tsx:141-150,352-527`                                              | Цаг сонгохоос өмнө “үргэлжлүүлэх” disabled          | API баталгаажаагүй                        |
+| Өмнөх алхам / үргэлжлүүлэх                     | Booking step хооронд шилжих       | Local wizard state                                                                                          | Сонголт хийгдээгүй бол үргэлжлүүлэх боломжгүй       | Source-оор байна                          |
+| Нэр, утас, тэмдэглэл оруулах                   | Захиалгын хүсэлтийн мэдээлэл      | Form state; local validation                                                                                | Validation error эсвэл submit бэлэн болно           | Browser шалгаагүй                         |
+| “Өдөр, цаг солих”                              | 3-р алхмаас 2-р алхамд буцах      | Local wizard state                                                                                          | Slot-оо солих боломж                                | Source-оор байна                          |
+| Захиалга илгээх                                | Шинэ booking үүсгэх               | `POST /api/public/booking`; `public-clinic.tsx:216-250,528-650`; Patient/Appointment/booking-contact урсгал | Loading, validation/API error, success confirmation | Backend код байна; live баталгаажаагүй    |
+| Booking амжилтын home/lookup/call actions      | Дараах алхам                      | Link/`tel:`                                                                                                 | Нүүр, захиалга харах эсвэл залгах                   | Live шалгаагүй                            |
+| Утасны lookup input                            | Захиалга хайх дугаар оруулах      | Local 8 оронтой validation                                                                                  | Буруу бол submit зогсоно                            | Browser шалгаагүй                         |
+| “Шалгах”                                       | Захиалгыг утсаар хайх             | `POST /api/public/lookup`; `my-bookings/page.tsx:34-78,117-194`                                             | Loading, error, empty, result list                  | Backend код байна; live баталгаажаагүй    |
+| “Шинэ цаг захиалах”                            | `/booking` руу буцах              | Link                                                                                                        | Шинэ booking wizard                                 | Source-оор байна                          |
+| Auth page back/home                            | Auth portal-оос гарах             | Link `/`                                                                                                    | Нүүр рүү очно                                       | Source-оор байна                          |
+| Нэвтрэх/Бүртгүүлэх/Нууц үг tabs                | Нэг portal дотор mode солих       | `AuthPortal` state; `auth-portal.tsx:295-322`                                                               | Tab солигдож feedback reset хийгдэнэ                | Browser шалгаагүй                         |
+| Нэвтрэх phone/password fields                  | Ажилтны credentials оруулах       | Client validation                                                                                           | Form error/submit                                   | Source байна                              |
+| Password харах/нуух                            | Нууц үг ил гаргах/нуух            | `PasswordInput`; `password-input.tsx:12-17`                                                                 | `type` солигдоно                                    | Browser шалгаагүй                         |
+| “Нэвтрэх” submit                               | Session авах                      | `POST /api/auth/login`; `auth-portal.tsx:79-112,154-192,349-423`                                            | Loading, invalid/error/pending эсвэл `/erp` рүү     | Backend код байна; runtime баталгаажаагүй |
+| “Нууц үг мартсан”                              | Forgot-password mode руу очих     | Portal mode state                                                                                           | Phone recovery form                                 | Source-оор байна                          |
+| Бүртгэлийн нэр/утас/имэйл/role/password inputs | Ажилтны account үүсгэх хүсэлт     | Zod/RHF validation; `auth-portal.tsx:41-68,194-231`                                                         | Validation эсвэл submit                             | Source байна                              |
+| “Бүртгүүлэх” submit                            | Ажилтны account хүсэлт            | `POST /api/auth/register`                                                                                   | Алдаа, pending approval эсвэл success               | Backend код байна; live баталгаажаагүй    |
+| Forgot phone / channel control                 | Утас/сэргээх суваг сонгох         | `POST /api/auth/forgot-password`; `auth-portal.tsx:233-261`                                                 | Амжилт/алдаа                                        | API баталгаажаагүй                        |
+| Forgot submit                                  | Нууц үг сэргээх холбоос/код хүсэх | POST auth API                                                                                               | Telegram сувагтай feedback                          | Live илгээлт баталгаажаагүй               |
+| Нэвтрэх рүү буцах                              | Login mode руу очих               | Tab/link                                                                                                    | Login form                                          | Source-оор байна                          |
+| Reset password/confirmation inputs             | Шинэ password оруулах             | Token query check; `auth-form.tsx:90-179`                                                                   | Token invalid/field validation                      | Browser шалгаагүй                         |
+| Reset submit                                   | Нууц үг солих                     | `POST /api/auth/reset-password`                                                                             | Busy/error/success; login link                      | Backend код байна; live баталгаажаагүй    |
+
+### ERP shell ба стандарт жагсаалт/тайлан
+
+| Элемент                         | Зориулалт / дарахад болох үйлдэл            | Function / API / өгөгдөл                                         | UI үр дүн, алдаа ба зөвшөөрөл                            | Төлөв                                  |
+| ------------------------------- | ------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------- |
+| Sidebar role navigation         | Role-д зөвшөөрсөн module руу очих           | `Link`; role config `shell.tsx:64-245`                           | Current page active                                      | Frontend guard source байна            |
+| Mobile цэс нээх                 | Drawer нээх                                 | Shell local state                                                | Drawer/backdrop харагдана                                | Browser шалгаагүй                      |
+| Drawer хаах / backdrop          | Mobile drawer-ийг хаах                      | Local state                                                      | Drawer хаагдана                                          | Browser шалгаагүй                      |
+| Skip link                       | Main content руу алгасах                    | `#erp-main-content` anchor                                       | Keyboard navigation                                      | Source байна                           |
+| Sidebar search / `⌘K`           | Command palette нээх                        | Shell event handler; `shell.tsx:477-484,599-605`                 | Search dialog                                            | Browser шалгаагүй                      |
+| Command palette query           | Өвчтөн болон холбогдох өгөгдөл хайх         | `GET /api/erp/global-search`; `command-palette.tsx:48-108`       | Results; request failure “олдсонгүй” мэт болох боломжтой | UI error handling risk                 |
+| Command palette Escape          | Search overlay хаах                         | Keyboard handler                                                 | Dialog хаагдана                                          | Browser шалгаагүй                      |
+| Command palette ↑/↓             | Сонгосон үр дүн солих                       | Keyboard handler                                                 | Active result солигдоно                                  | Browser шалгаагүй                      |
+| Command palette Enter           | Сонгосон үр дүн нээх                        | Patient card/booking/payment navigation                          | Холбогдох view                                           | Browser шалгаагүй                      |
+| Command palette result action   | Өвчтөн, booking, зарим role-д payment нээх  | Result navigation                                                | Тохирох panel/route                                      | API read хийдэг; баталгаажаагүй        |
+| Intercom alert нээх             | Шуурхай холбооны мэдэгдэл харах             | `GET /api/erp/intercom`; `shell.tsx:396-435,810-824`             | Polling/alert                                            | Runtime шалгаагүй                      |
+| Intercom alert хаах/“Ойлголоо”  | Alert-ийг dismiss хийх                      | Local state                                                      | Alert арилна                                             | Source байна                           |
+| Профайл холбоос                 | `/erp/profile` нээх                         | Link                                                             | Өөрийн profile                                           | API шалгаагүй                          |
+| “Системээс гарах”               | Session устгах                              | `POST /api/auth/logout`; `shell.tsx:468-475,642-728`             | Login рүү шилжих эсвэл алдаа                             | Backend код байна; runtime шалгаагүй   |
+| “Шинэчлэх”                      | Хуудасны өгөгдөл дахин татах                | Data version/revalidate (`workspace.tsx:810-887`)                | Loading дараа жагсаалт/үзүүлэлт шинэчлэгдэнэ             | API баталгаажаагүй                     |
+| “Шинээр нэмэх” / “Цаг товлох”   | Form/modal нээх                             | `setForm`, module-specific initial state                         | Create form                                              | UI source байна                        |
+| Хайлт input                     | Нэр/утас/үйлчилгээ хайх                     | Query state; ERP GET query                                       | Pagination reset, filtered rows                          | API source байна                       |
+| Тайлангийн үйлчилгээ select     | Тайлангийн service filter                   | Query parameter                                                  | Report data дахин ачаална                                | API source байна                       |
+| Хугацаа/жил/сар input           | Report period солих                         | Query parameter                                                  | Үзүүлэлт дахин ачаална                                   | API source байна                       |
+| Appointment status select       | Захиалгын төлөв шүүх                        | Query parameter                                                  | Жагсаалт шүүгдэнэ                                        | API source байна                       |
+| Calendar/list toggle            | Хуанли болон жагсаалт солих                 | Local state                                                      | View солигдоно                                           | Browser шалгаагүй                      |
+| Day/week/month selector         | Хуанлийн харагдац солих                     | Local state + appointment date query                             | Өдөр/7 хоног/сар харагдана                               | Browser шалгаагүй                      |
+| Date input/calendar navigation  | Календарын өдөр/хугацаа сонгох              | Date state; `/api/erp/appointments`                              | Календар шинэчлэгдэнэ                                    | API баталгаажаагүй                     |
+| List/table row click            | Мөрийн entity-г харах/сонгох                | Module-specific click handler                                    | Detail, card эсвэл modal                                 | Элемент бүрийг browser-т шалгаагүй     |
+| Pagination өмнөх/дараах         | Хуудас солих                                | Shared `Pagination`; `ui.tsx:491-540`                            | Loading үед disabled; page query өөрчлөгдөнө             | Source байна                           |
+| “Дахин оролдох”                 | Data/options дахин fetch                    | Retry function                                                   | Error state дахин оролдоно                               | Source байна                           |
+| Action error dismiss            | Алдааны мэдэгдэл хаах                       | Local error state                                                | Alert арилна                                             | Source байна                           |
+| Report Excel холбоос            | Санхүү/тайлан Excel татах                   | `/api/export/excel` эсвэл тайлангийн export path                 | Download эсвэл auth/API error                            | Backend route байна; browser шалгаагүй |
+| Report PDF холбоос              | Тайлан PDF татах                            | `/api/export/pdf`                                                | Download эсвэл error                                     | Backend route байна; шалгаагүй         |
+| Tariff export                   | Үйлчилгээний тариф татах                    | Export tariff route                                              | Файл татна                                               | Source байна                           |
+| Tariff import file input/button | `.xlsx` тариф оруулах                       | `POST /api/erp/tariff/import`; workspace/settings forms          | Toast/error, data refresh                                | Endpoint байна; live шалгаагүй         |
+| Appointment status selector     | Захиалгын төлөв шинэчлэх                    | `PATCH /api/erp/appointments/{id}`; `workspace.tsx:733-750`      | Optimistic update; failure-д өмнөх утга сэргээнэ         | Handler байна                          |
+| “Давтан цаг”                    | Шинэ захиалгыг өмнөх мэдээллээр эхлүүлэх    | Appointment modal                                                | Prefilled form                                           | Source байна                           |
+| “Цаг шилжүүлэх”                 | Огноо/цаг өөрчлөх modal                     | Reschedule form/API                                              | Save эсвэл inline error                                  | Endpoint байна                         |
+| “Төлбөр бүртгэх”                | Payment form нээх                           | Payment form                                                     | Submit/API error                                         | UI байна                               |
+| “Эмчилгээ бүртгэх”              | Treatment form нээх                         | Treatment form                                                   | Submit/API error                                         | Role-gated UI                          |
+| “Карт харах”                    | Өвчтөний дэлгэрэнгүй modal                  | `GET /api/erp/patients/{id}`                                     | Loading/error/card                                       | Endpoint байна                         |
+| Өвчтөний мөрийн “Цаг товлох”    | Тухайн patient prefill-тэй appointment form | Appointment modal                                                | Save/error                                               | Source байна                           |
+| “Баримт харах”                  | Document preview/modal                      | Document data                                                    | Preview/error                                            | Source байна                           |
+| “PDF татах”                     | Patient/document PDF                        | `GET /api/export/patient                                         | document`                                                | Download/error                         | Endpoint байна |
+| “Барааны хөдөлгөөн”             | Stock movement form нээх                    | `movements` resource                                             | Submit/API error                                         | UI handler; route path тусдаа page биш |
+| “Төлбөр хүчингүй болгох”        | Payment void хүсэлт, reason prompt          | `PATCH /api/erp/payments/{id}`                                   | Admin-only; success/reload эсвэл error                   | Source/API байна                       |
+| “Эмчийн дэлгэрэнгүй”            | Doctor detail харах                         | `/api/erp/doctor-detail/{id}`                                    | Detail modal                                             | Endpoint байна                         |
+| “Сануулга илгээх”               | Appointment reminder илгээх                 | `/api/erp/appointment-reminder/{id}`                             | Feedback state                                           | Endpoint байна                         |
+| “Туршилт илгээх”                | Telegram test action                        | `/api/erp/telegram-test/{id}`                                    | Feedback state                                           | Endpoint байна                         |
+| “Засах”                         | Entity-г засварлах form нээх                | `setForm({item})`                                                | Prefilled modal                                          | UI source байна                        |
+| “Устгах/идэвхгүй болгох”        | Resource устгах/active төлөв өөрчлөх        | `DELETE /api/erp/{module}/{id}` эсвэл resource-ийн status update | Optimistic remove; failure-д row сэргээнэ                | UI/API behavior resource-specific      |
+| Leave “Батлах”                  | Чөлөөний хүсэлт шийдэх                      | `POST /api/erp/leave-review/{id}`                                | Approval/error                                           | Endpoint байна                         |
+| Leave “Татгалзах”               | Чөлөө татгалзах                             | Ижил review endpoint, `REJECTED`                                 | Feedback                                                 | Endpoint байна                         |
+| Form select/text/date/checkbox  | Resource-specific утга оруулах              | `EntityForm`; `ui.tsx:630-815`; validation/HTML native           | Field-level error/invalid aria state                     | Source байна                           |
+| Treatment template button       | Урьдчилан бөглөх                            | Local state; diagnosis/procedure preset                          | Form хоёр талбар бөглөгдөнө                              | Source байна                           |
+| Image upload                    | Зураг сонгон upload                         | `/api/upload`                                                    | Busy/upload error/result URL                             | Endpoint байна                         |
+| “Болих”                         | Modal/form хаах                             | `onCancel`; modal guard busy үед хориглоно                       | Хадгалалтгүй хаах                                        | Source байна                           |
+| Form submit/save                | Create/update хадгалах                      | POST/PATCH `/api/erp/{resource}`                                 | Busy; амжилтад refresh/toast; алдаанд inline message     | Endpoint байна; runtime шалгаагүй      |
+| Хасах/идэвхгүй болгох action    | Delete/deactivate                           | DELETE эсвэл PATCH                                               | Success refresh; error сэргээх                           | Resource-specific                      |
+
+### Patient card / odontogram
+
+| Элемент                      | Зориулалт / үйлдэл                                                                 | Function / API / өгөгдөл                                                  | Үр дүн / зөвшөөрөл                                                                                         | Төлөв                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Өвчтөний PDF карт            | Карт экспортлох                                                                    | `/api/export/patient?id={id}`                                             | PDF download/error                                                                                         | API scope байна                                  |
+| Patient tabs                 | Card-ийн хэсэг солих                                                               | Local state                                                               | Хэсэг харагдана                                                                                            | Browser шалгаагүй                                |
+| Дотоод тэмдэглэл input       | Note бичих                                                                         | Local form                                                                | Validation/error                                                                                           | Source байна                                     |
+| “Тэмдэглэл хадгалах”         | Note хадгалах                                                                      | `POST /api/erp/patient-notes`; reload                                     | Success/error                                                                                              | Backend код байна                                |
+| “Эмчид шилжүүлэх”            | Doctor, шалтгаан сонгох                                                            | `/api/erp/transfer-options`, дараа `POST /api/erp/transfers`              | Transfer history шинэчлэгдэнэ                                                                              | Source/API байна                                 |
+| Байнгын шүд / сүүн шүд tabs  | Насны шүдний схем солих                                                            | `InteractiveOdontogram` local state; `interactive-odontogram.tsx:153-178` | 32/20 tooth layout                                                                                         | Source байна                                     |
+| Condition palette сонголтууд | Цоорол, өмнөх ломбо, эмнэлэгт хийсэн, авхуулсан, суваг/имплант, эрүүл төлөв сонгох | `onUpdateCondition`; `interactive-odontogram.tsx:180-224`                 | Active condition сонгогдоно; persistence parent/API callback байна эсэх нь component consumer-аас хамаарна | Runtime шалгаагүй                                |
+| Шүдний дугаар                | Шүд сонгох                                                                         | `onSelectTooth`; `interactive-odontogram.tsx:260-282`                     | Selected state, tooth summary                                                                              | Source байна                                     |
+| Таван гадаргуу               | Buccal, lingual, mesial, distal, occlusal-г сонгох/тэмдэглэх                       | `onUpdateCondition`; `interactive-odontogram.tsx` SVG handlers            | `readOnly` үед зөвхөн харах; RECEPTION-д read-only                                                         | Source байна                                     |
+| Keyboard Enter/Space         | SVG гадаргуу сонгох                                                                | `handleSurfaceKeyDown`                                                    | Surface сонгогдоно                                                                                         | Static handler; browser клавиатур тест хийгээгүй |
+| Whole tooth “Авхуулсан”      | Шүдний бүхэл төлөв солих                                                           | `onUpdateCondition(tooth,"whole","extracted")`                            | Шүд бүхэлд тэмдэглэгдэнэ                                                                                   | Callback persistence баталгаажаагүй              |
+| Whole tooth “Суваг/имплант”  | Шүдний бүхэл төлөв солих                                                           | `onUpdateCondition(...,"whole","endodontic")`                             | Шүд бүхэлд тэмдэглэгдэнэ                                                                                   | Callback баталгаажаагүй                          |
+| Whole tooth “Эрүүл”          | Бүхэл шүдний тэмдэглэгээг арилгах                                                  | `onUpdateCondition(...,"whole","healthy")`                                | UI төлөв эрүүл болно                                                                                       | Callback баталгаажаагүй                          |
+| “Эмчилгээ бүртгэх”           | Selected tooth-той treatment form нээх                                             | `onTreatTooth`; workspace treatment modal                                 | Эмчилгээний form; RECEPTION-д нуусан                                                                       | Source байна                                     |
+
+**UI semantics-ийн чухал хязгаар:** Patient card дээрх одонтограмын өнгийг treatment-ийн тайлбар/процедурын текстээс тооцож `status`-д тавьдаг (`workspace.tsx:2219-2246`). Шүдний дугаараас гадаргууг мэдэхгүй учраас бүх таван гадаргууг автоматаар оношлогдсон мэт буддаггүй. Энэ нь илүү зөв боловч бодит гадаргуугийн өгөгдөл treatment model-д тусгай талбар болж хадгалагдаж байгаа эсэхийг тусад нь баталгаажуулна.
+
+### Reception — queue, POS, cash
+
+| Элемент                            | Зориулалт / үйлдэл                             | Function / API / model                                               | UI үр дүн, алдаа, role                                   | Төлөв                                       |
+| ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| “Мэдээлэл шинэчлэх”                | Dashboard/list refresh                         | Reception resource fetch                                             | Loading/reload                                           | Live шалгаагүй                              |
+| “Шинэ өвчтөн бүртгэх”              | Patient form нээх                              | `EntityForm`, `POST /api/erp/patients`                               | Save/error                                               | RECEPTION schema clinical fields хасна      |
+| “Цаг захиалах”                     | Appointment form нээх                          | Appointment form / `POST /api/erp/appointments` эсвэл booking helper | Save/error                                               | Source байна                                |
+| “Цаггүй өвчтөн / Ирсэн”            | Walk-in/check-in урсгал                        | `POST /api/reception/check-in`; queue/appointment                    | Queue/arrival update                                     | API байна                                   |
+| Search field                       | Patient/appointment жагсаалт хайх              | Query/API filters                                                    | Шүүсэн үр дүн                                            | Live шалгаагүй                              |
+| Date range fields                  | Өдөр/хугацаагаар шүүх                          | Date query                                                           | List/report дахин fetch                                  | Live шалгаагүй                              |
+| Doctor select                      | Эмчээр шүүх                                    | Doctor ID query                                                      | Filter state                                             | Live шалгаагүй                              |
+| Appointment status select          | Төлөвөөр шүүх/шинэчлэх нөхцөлөөс хамаарна      | List query эсвэл PATCH                                               | Filter/update                                            | Талбарын context бүрийг browser-т шалгаагүй |
+| Sort select                        | Жагсаалт эрэмбэлэх                             | Client/server query                                                  | Rows order                                               | Live шалгаагүй                              |
+| Day/week/month control             | Calendar scale өөрчлөх                         | Local state/calendar query                                           | View өөрчлөгдөнө                                         | Live шалгаагүй                              |
+| Transaction payment-method select  | Төрлөөр шүүх                                   | API query                                                            | Transactions filter                                      | Live шалгаагүй                              |
+| Transaction status select          | Төлөвөөр шүүх                                  | API query                                                            | Transactions filter                                      | Live шалгаагүй                              |
+| “Хугацаа хэтэрсэн” checkbox        | Receivable overdue filter                      | Query parameter                                                      | Авлагын жагсаалт шүүгдэнэ                                | Live шалгаагүй                              |
+| “Карт харах”                       | Patient detail                                 | `GET /api/erp/patients/{id}`                                         | Patient modal                                            | API байна                                   |
+| “Ирлээ”/эмчид мэдэгдэх             | Arrival signal өгөх                            | Intercom/API action                                                  | Alert/polling                                            | Live шалгаагүй                              |
+| “Бүртгэл батлах / check-in”        | Ирцийг queue-д оруулах                         | `POST /api/reception/check-in`; `QueueEntry`, `Appointment`          | Status/queue update эсвэл error                          | Backend logic байна                         |
+| Queue төлөв өөрчлөх                | Дарааллын төлөв шилжүүлэх                      | `POST /api/reception/queue-status`                                   | Transition feedback                                      | Backend transition шалгалттай               |
+| “Цаг өөрчлөх”                      | Reschedule modal нээх                          | Appointment reschedule                                               | Save/error                                               | Live шалгаагүй                              |
+| “Цаг цуцлах”                       | Confirm dialog, cancel action                  | `PATCH /api/erp/appointments/{id}`                                   | Status change/error                                      | UI/API байна                                |
+| Patient edit                       | Demographics засах                             | `PATCH /api/erp/patients/{id}`                                       | Save/error; clinical fields Reception-аас хязгаарлагдана | Backend байна                               |
+| Patient archive                    | Архив хүсэх                                    | `POST /api/reception/patient-archive`                                | Success/error                                            | Backend байна                               |
+| Walk-in patient registration       | Шинэ patient inline бүртгэх                    | `POST /api/erp/patients`                                             | Appointment flow-д patient сонгогдоно                    | UI/API байна                                |
+| POS tabs                           | Checkout/history/receivables/shift хэсэг солих | Local state (`reception.tsx:1040-1077`)                              | POS view солигдоно                                       | Browser шалгаагүй                           |
+| Invoice сонгох                     | Collect хийх invoice сонгох                    | `GET /api/reception/invoices                                         | invoice`                                                 | Invoice balance/lines харагдана             | API байна |
+| Invoice үүсгэх                     | Draft invoice эхлүүлэх                         | `POST /api/reception/invoice-create`; Invoice/InvoiceItem            | Draft detail/error                                       | Backend байна                               |
+| Invoice мөр устгах                 | Draft line хасах                               | `POST /api/reception/invoice-remove-item`                            | Дүн дахин тооцогдоно                                     | Backend байна                               |
+| Invoice finalize                   | Draft-ийг баталгаажуулах                       | `POST /api/reception/invoice-finalize`                               | Finalized invoice                                        | Discount defect HIGH                        |
+| Amount input                       | Хэсэгчилсэн/бүтэн төлбөр оруулах               | Collection form validation                                           | Amount шаардлагатай                                      | Source байна                                |
+| Payment method/allocation controls | Нэг/олон төлбөрийн хуваарилалт                 | `POST /api/reception/collect`; Payment/CashSession                   | Receipt/error; allocation sum validation                 | Backend байна                               |
+| “Төлбөр авах”                      | Төлбөр бүртгэх                                 | `collect`; transaction/idempotency                                   | Receipt, refresh, inline error                           | Live шалгаагүй                              |
+| Receipt open/close/print           | Баримт харах/хэвлэх                            | Receipt component; server read                                       | Receipt/modal/print                                      | Browser шалгаагүй                           |
+| Cash session нээх                  | Эхний кассын үлдэгдэл оруулах                  | `POST /api/reception/cash-open`; CashSession                         | Ээлж нээгдэнэ/error                                      | Backend байна                               |
+| Cash withdrawal                    | Мөнгө гаргах                                   | `POST /api/reception/cash-withdraw`; CashWithdrawal                  | Balance шинэчлэгдэнэ/error                               | Backend байна                               |
+| Cash session хаах                  | Бодит мөнгө/зөрүү оруулах                      | `POST /api/reception/cash-close`; CashSession                        | Expected/actual/discrepancy                              | Backend байна                               |
+| Refund хүсэлт                      | Дүн, шалтгаан өгөх                             | `POST /api/reception/refund-request`; RefundRequest                  | Хүсэлт үүснэ; мөнгө буцаахгүй                            | Backend хүсэлтээр л                         |
+| Notification “Бүгдийг харах”       | Мэдэгдэл нээх                                  | Local navigation/state                                               | Notifications page/section                               | Source байна                                |
+| Notification read                  | Уншсан төлөв хадгалах                          | `POST /api/reception/notifications-read`                             | Read cursor/state update                                 | Backend байна                               |
+
+### Doctor, schedule, admin employee/settings, profile
+
+| Элемент                                     | Зориулалт / үйлдэл                                         | Function / API / үр дүн                                           | Төлөв                                                      |
+| ------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------- |
+| Doctor dashboard refresh                    | Өдрийн үзүүлэлт/appointment дахин fetch                    | `doctor-home.tsx:69-130,419-460`                                  | Source байна; live шалгаагүй                               |
+| Appointment сонгох / card нээх              | Үзлэг/өвчтөний картыг нээх                                 | `doctor-home.tsx:200` болон patient route                         | API баталгаажаагүй                                         |
+| Өмнөх/дараах сар, огноо                     | Calendar date солих                                        | Local state + roster/appointment query                            | Source байна                                               |
+| “Дараагийн өвчтөн” intercom                 | Сувилагч/ресепшнд call-next signal                         | `POST /api/erp/intercom`                                          | Амжилтын state бий; алдаа user-д үзүүлэхгүй                |
+| “Рентген” intercom                          | X-ray хүсэлт                                               | `POST /api/erp/intercom`                                          | Дээрхийн адил                                              |
+| “15 минут саатах” intercom                  | Саатлын мэдээлэл                                           | `POST /api/erp/intercom`                                          | Дээрхийн адил                                              |
+| “Нэхэмжлэхэд шилжүүлэх” handoff             | POS-д invoice draft үүсгэх signal                          | `POST /api/erp/intercom`                                          | Backend draft invoice үүсгэж болно; schema validation risk |
+| Patient note form/submit                    | Өвчтөнд тэмдэглэл нэмэх                                    | `POST /api/erp/patient-notes`                                     | Local error handling байна                                 |
+| Roster сарын өмнөх/дараах товч, month input | Schedule сар сонгох                                        | `GET /api/erp/roster`                                             | Error local state                                          |
+| “Минийх”/“Багийнх”                          | Calendar scope солих                                       | Client role/view state                                            | Query шинэчлэгдэнэ                                         |
+| Day сонгох                                  | Сонгосон өдрийн schedule/leave харах                       | Roster data                                                       | Detail state                                               |
+| “Долоо хоног засах”                         | 7 хоногийн хуваарь засах modal/editor                      | `POST /api/erp/schedule-week`                                     | Transaction workflow; error local                          |
+| “Хуваарь үүсгэх”/edit/cancel                | Schedule form, засах, устгах                               | `/api/erp/schedules` GET/POST/PATCH/DELETE                        | Role-dependent                                             |
+| Nurse shift add/delete                      | Сувилагчийн ээлж бүртгэх                                   | `/api/erp/nurse-shifts`                                           | API байна                                                  |
+| Leave create/edit/cancel                    | Чөлөөний хүсэлт удирдах                                    | `/api/erp/leaves`                                                 | Pending/approved төлөв                                     |
+| Leave approve/reject                        | Хүсэлт шийдвэрлэх                                          | `/api/erp/leave-review/{id}`                                      | ADMIN permission server дээр                               |
+| Schedule lock day                           | Өдөр түгжих/тайлах                                         | `/api/erp/settings/scheduleLockDays`                              | API reference байна                                        |
+| Employee refresh/add/search/role filter     | Ажилтны мэдээлэл удирдах                                   | `employees.tsx:154-251`; `/api/erp/users`                         | Admin UI                                                   |
+| Grid/list toggle                            | Employee list layout солих                                 | Local state                                                       | Browser шалгаагүй                                          |
+| All/pending/active/inactive tabs            | Employee төлөв шүүх                                        | Local/query state                                                 | Browser шалгаагүй                                          |
+| Telegram link/test                          | Employee Telegram холбох/турших                            | `/api/erp/telegram-link/{id}`, `/api/erp/telegram-user-test/{id}` | Local error/success                                        |
+| Password reset                              | Ажилтны password reset үйлдэл                              | `/api/erp/user-password-reset/{id}`                               | Admin-only                                                 |
+| Approval action                             | Ажилтан approve/reject                                     | `/api/erp/user-approval/{id}`                                     | Admin-only                                                 |
+| Employee edit / role change                 | Профайл/эрх өөрчлөх                                        | `/api/erp/users` PATCH                                            | Admin-only; self-edit route login-д шилжинэ                |
+| Settings tab сонгох                         | Clinic, branding, Telegram, payments, tariff, system солих | Local tab state                                                   | Browser шалгаагүй                                          |
+| Clinic/footer save                          | Клиникийн тохиргоо хадгалах                                | `PATCH /api/erp/settings/clinic` эсвэл settings resource          | Error/toast                                                |
+| Logo сонгох/upload                          | Брэндийн зураг шинэчлэх                                    | `/api/upload` + settings/logoUrl                                  | Busy/error/toast                                           |
+| Telegram test/save/clear/webhook actions    | Telegram configuration шалгах/хадгалах/устгах              | Settings APIs                                                     | Admin-only UI; live Telegram баталгаажаагүй                |
+| Tariff import/export                        | Үйлчилгээний тариф татах/оруулах                           | Export, `POST /api/erp/tariff/import`                             | Import risk [02]-д                                         |
+| Payment method save                         | Төлбөрийн сонголт удирдах                                  | `GET/POST /api/payment-methods`                                   | Backend gate байна                                         |
+| Profile save                                | Нэр/утас/email, doctor profile хадгалах                    | `PATCH /api/profile`                                              | `profile.tsx:18-54,119-193`; feedback байна                |
+| Profile Telegram link/test                  | Telegram холболт/туршилт                                   | `/api/erp/telegram-link`, `/api/erp/telegram-user-test`           | Feedback байна                                             |
+
+## USER/PATIENT шалгалт
+
+- `Role` enum-д `USER`/`PATIENT` байхгүй (`prisma/schema.prisma:10-35`).
+- Patient account sign-in, patient dashboard/profile, visit history edit/cancel flow source route inventory-д байхгүй.
+- Public `/my-bookings` нь утасны lookup хийж appointment харуулдаг; цуцлах/өөрчлөх action илрээгүй (`app/my-bookings/page.tsx:34-194`).
+- Patient нэр, phone шаардагдах нийтийн booking урсгал ажилтны session шаардахгүй. Энэ нь authenticated patient portal-той адил биш.
+
+## UI/UX ба хүртээмжийн статик тэмдэглэл
+
+- Command palette нь `role="dialog"` болон `aria-modal` хэрэглэдэг боловч accessible dialog name, focus trap/return focus харагдахгүй: `app/components/command-palette.tsx:31-38,112-114`.
+- Doctor intercom handlers-ийн `try/finally` нь error feedback үүсгэхгүй: `app/erp/doctor-home.tsx:292-378`.
+- Global search API fail болоход “олдсонгүй” төлөв мэт харагдах боломжтой: `app/components/command-palette.tsx:48-70,129-133`.
+- ERP хүснэгтүүд horizontal scroll region ашигладаг; mobile usability-г бодитоор viewport дээр хэмжээгүй: `app/erp/erp.css:758-761`, `app/erp/reception.css:108-110`.
+- Modal/drawer/dropdown/keyboard control-ын focus order, touch target, contrast, screen-reader туршилтыг энэ аудитад хийгээгүй.
+
+
+==============================================================================
+ХЭСЭГ 3: docs/code-audit/02-api-auth-security.md
+==============================================================================
+
+# 02 — API, authentication, authorization ба security аудит
+
+**Эх сурвалж:** route handler болон холбогдох business logic-ийн static review. Network requests, database, deployed proxy, Telegram, Cloudinary, SMTP-г ажиллуулж шалгаагүй.
+
+## API count ба counting rule
+
+- `app/api/` доор **13 `route.ts` handler module** байна.
+- Доорх **127 method/resource/action branch** тоонд динамик catch-all resource/action-ууд тусдаа салбар байдлаар орно. Энэ нь concrete URL-ийн unique тоо биш: `/:id`, optional ID, catch-all alias болон HTTP method-уудыг нэг URL-д нэгтгэх боломжтой.
+- Үндсэн catch-all ERP handler: GET 23 resource branch, POST 26, PATCH 12, DELETE 10 буюу 71. Reception 24, public 9, auth 6, export 6, бусад handler 11; нийлбэр 127.
+
+## API handler бүрийн аудит
+
+| Route / method                   | Auth / authorization                                             | Гол input ба validation                                                        | Гол model/өгөгдлийн үр дүн                                                                                                                         | Response/error                                                                                                       |
+| -------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `/api/erp/[...path]` GET         | Session шаардлагатай; role/resource-specific gate                | Path resource, ID, query filters; зарим resource date/status/search validation | User, Patient, Appointment, Doctor, Service, Schedule, Leave, Treatment, Payment, Expense, InventoryItem, Document, Setting, AuditLog зэрэг уншина | Read projection эсвэл `safe()` mapping; `app/api/erp/[...path]/route.ts:88-694`                                      |
+| `/api/erp/[...path]` POST        | Session; mutation дээр same-origin; role/resource gate           | JSON body, Zod schema (гэхдээ intercom нь тусдаа endpoint)                     | Доорх POST branch жагсаалт; DB create/update                                                                                                       | JSON/error helper; `:695-1290`                                                                                       |
+| `/api/erp/[...path]` PATCH       | Session, same-origin болон role gate                             | Resource ID + resource schema                                                  | Patient/appointment/payment/service/user/settings/schedule/leave/treatment/expense update                                                          | JSON/error helper; `:1291-1542`                                                                                      |
+| `/api/erp/[...path]` DELETE      | Session, same-origin болон role gate                             | Resource ID                                                                    | Schedule/leave/service/doctor/patient/inventory/document/expense/treatment delete эсвэл deactivate logic                                           | JSON/error helper; `:1543-1620`                                                                                      |
+| `/api/reception/[resource]` GET  | Зөвхөн RECEPTION                                                 | `resource`, query/ID                                                           | Invoice, Payment, PaymentMethodOption, QueueEntry, CashSession, Treatment, Appointment, RefundRequest, notifications/report read                   | `lib/reception.ts:486-929`                                                                                           |
+| `/api/reception/[resource]` POST | Зөвхөн RECEPTION; same-origin                                    | Action body тус бүрийн schema, мөнгөн дүн/төрөл/ownership checks               | Check-in, QueueEntry, Invoice/InvoiceItem, Payment, CashSession, CashWithdrawal, RefundRequest, Patient archive болон notification cursor          | Transaction, audit, validation/known errors; `app/api/reception/[resource]/route.ts:5-23`, `lib/reception.ts:55-484` |
+| `/api/public/[action]` GET       | Public, session шаардахгүй                                       | Action болон service/doctor/date query                                         | Setting, Service, Doctor, Schedule, Leave, Appointment availability read                                                                           | Каталог/сул цаг/clinic мэдээлэл; `app/api/public/[action]/route.ts:40-151`                                           |
+| `/api/public/[action]` POST      | Public; same-origin check                                        | `returning-contact`, booking, lookup input; Zod/business validation            | Booking нь `Patient`, booking-contact session, `Appointment` үүсгэнэ/холбоно; lookup appointments буцаана                                          | JSON/error; `:154-235`, booking logic `lib/booking.ts:66-165`                                                        |
+| `/api/auth/[action]` GET         | `GET /api/auth/me` — session шалгана                             | Action/cookie                                                                  | Session болон User read                                                                                                                            | User info эсвэл unauthenticated response; `app/api/auth/[action]/route.ts:34-40`                                     |
+| `/api/auth/[action]` POST        | Action бүрийн дүрэм; login/register/reset/forgot/logout          | Phone/password/role/token; Zod validation, rate limit                          | User, Session, PasswordReset, Setting, AuditLog                                                                                                    | Login/logout/register/reset/forgot response; `:41-135`, `lib/accounts.ts:10-45,63-121,177-220`                       |
+| `/api/export/[kind]` GET         | Session; RECEPTION хориг; sensitive export нь role/scope шалгана | `kind`, patient/document IDs, report filters                                   | Data/report/patient/document/service/setting queries                                                                                               | PDF/Excel/data export; алдаанд HTTP error; `app/api/export/[kind]/route.ts:32-464`                                   |
+| `/api/upload` POST               | ADMIN/DOCTOR, same-origin, rate limit                            | Multipart file, purpose, max 5 MB; JPG/PNG/WEBP signature                      | Cloudinary upload; User quota                                                                                                                      | Public asset URL эсвэл upload error; `app/api/upload/route.ts:4-55`, `lib/cloudinary.ts:29-87`                       |
+| `/api/profile` GET/PATCH         | ADMIN/DOCTOR; PATCH same-origin                                  | Caller identity; PATCH profile fields validation                               | User, linked Doctor                                                                                                                                | Өөрийн profile projection / updated profile; `app/api/profile/route.ts:42-98`                                        |
+| `/api/erp/intercom` GET/POST     | Authenticated staff roles; POST same-origin                      | Intercom event/body; HANDOFF_INVOICE дээр type assertion нь validation биш     | Alert/event; боломжтой үед draft Invoice/InvoiceItem                                                                                               | Read alerts; post result/error; `app/api/erp/intercom/route.ts:33-184`                                               |
+| `/api/erp/global-search` GET     | Authenticated ADMIN/DOCTOR/RECEPTION                             | Query                                                                          | Patient, appointment, treatment, invoice/payment projections                                                                                       | Search result; Doctor scope bypass finding; `app/api/erp/global-search/route.ts:6-84`                                |
+| `/api/erp/tariff/import` POST    | ADMIN, same-origin                                               | Multipart `.xlsx` workbook; мөр/утгын parser                                   | Service-үүдийг мөр бүрээр upsert/update                                                                                                            | Import summary/error; хэмжээний/transaction хамгаалалт дутуу; `app/api/erp/tariff/import/route.ts:6-92`              |
+| `/api/payment-methods` GET/POST  | GET ADMIN/RECEPTION; POST ADMIN + same-origin                    | Payment method fields                                                          | PaymentMethodOption                                                                                                                                | Config list/save; `app/api/payment-methods/route.ts:5-15`                                                            |
+| `/api/branding` GET              | Public                                                           | Нууцгүй public config                                                          | Setting-ээс clinic name/phone/address/logo projection; default values                                                                              | Branding JSON; `app/api/branding/route.ts:6-23`                                                                      |
+| `/api/telegram/webhook` POST     | Telegram secret-token/header check                               | Telegram update/callback; callback-specific appointment/user/chat checks       | Appointment status; User/Doctor Telegram IDs                                                                                                       | Webhook acknowledgment эсвэл error; `app/api/telegram/webhook/route.ts:8-139`                                        |
+
+### ERP catch-all-ийн action бүр
+
+Path хэлбэр: `/api/erp/{resource}[/{id}]`. GET/POST/PATCH/DELETE-ийн session, origin, role validation нь `app/api/erp/[...path]/route.ts:88-1620`-д эхэлнэ. `safe()`/JSON error handling-ийн нийтлэг зан байдал `lib/http.ts:19-87`.
+
+| Method | Dispatch resource/action                                                       | Гол нөлөөлөх model / тайлбар                                                                      |
+| ------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| GET    | `doctor-detail/:id`                                                            | Doctor, Appointment, Treatment, Patient-ийн эмчийн дэлгэрэнгүй                                    |
+| GET    | `system-status`                                                                | Setting/database/system status; ADMIN gate                                                        |
+| GET    | `availability`                                                                 | Doctor, Service, Schedule, Leave, Appointment сул цаг                                             |
+| GET    | `roster`                                                                       | Doctor, Schedule, Leave, Appointment, NurseShift                                                  |
+| GET    | `transfer-options`                                                             | Doctor шилжүүлэх сонголтууд                                                                       |
+| GET    | `options`                                                                      | Patient, Doctor, Service, PaymentMethodOption зэрэг form options                                  |
+| GET    | `dashboard`, `reports`                                                         | Appointment, Payment, Expense, Treatment/Invoice тайлан; ADMIN-only reports                       |
+| GET    | `appointments`                                                                 | Appointment; Doctor өөрийнх                                                                       |
+| GET    | `patients[/:id]`                                                               | Patient болон card projection; Doctor scope, Reception клиникийн мэдээлэлгүй projection           |
+| GET    | `services`, `doctors`, `schedules`, `leaves`                                   | Каталог/ажлын хуваарь                                                                             |
+| GET    | `treatments`, `payments`                                                       | Clinical/finance records; роль болон ownership gate                                               |
+| GET    | `expenses`, `inventory`, `documents`, `users`, `settings`, `audit`             | Expense/stock/document/user/config/audit; зарим нь ADMIN-only                                     |
+| GET    | `telegram-settings`                                                            | Telegram configuration projection; role gate                                                      |
+| POST   | `schedule-week`                                                                | Schedule-үүдийг нэг transaction-аар хадгалах                                                      |
+| POST   | `leave-review/:id`                                                             | Leave approve/reject, reviewer                                                                    |
+| POST   | `appointment-reminder/:id`                                                     | Appointment reminder/Telegram                                                                     |
+| POST   | `nurse-shifts`                                                                 | NurseShift үүсгэх                                                                                 |
+| POST   | `telegram-settings`                                                            | Telegram тохиргоо хадгалах                                                                        |
+| POST   | `telegram-link[/:userId]`, `telegram-user-test[/:userId]`, `telegram-test/:id` | Telegram холбоос/туршилт                                                                          |
+| POST   | `user-password-reset/:id`, `user-approval/:id`                                 | Password reset болон account approval                                                             |
+| POST   | `patient-notes`, `transfers`                                                   | PatientNote/PatientTransfer үүсгэх                                                                |
+| POST   | `reschedule/:id`, `appointments`                                               | Availability/owner check-тэй Appointment update/create                                            |
+| POST   | `patients`, `services`, `doctors`, `users`                                     | Create; Zod schema болон role gate                                                                |
+| POST   | `schedules`, `leaves`                                                          | Schedule/Leave create                                                                             |
+| POST   | `treatments`                                                                   | Treatment create; patient/doctor/appointment/service consistency шалгана; BOM consume best effort |
+| POST   | `payments`                                                                     | Payment create; RECEPTION legacy create хориглогдсон, POS руу чиглүүлнэ                           |
+| POST   | `expenses`, `inventory`, `movements`, `documents`                              | Expense/InventoryItem/StockMovement/Document create                                               |
+| PATCH  | `services`, `doctors`, `patients`, `inventory`, `users`                        | Resource update; role-specific schema                                                             |
+| PATCH  | `schedules`, `leaves`, `appointments`, `payments`                              | Schedule/Leave/Appointment/Payment update; payment void ADMIN-only                                |
+| PATCH  | `settings/:key` (үүнд `settings/clinic`)                                       | Setting update                                                                                    |
+| PATCH  | `treatments`, `expenses`                                                       | Record update                                                                                     |
+| DELETE | `nurse-shifts/:id`, `leaves/:id`, `schedules/:id`                              | Schedule/leave management                                                                         |
+| DELETE | `services/:id`, `doctors/:id`, `patients/:id`, `inventory/:id`                 | Ихэнхдээ deactivate/archive semantics; тухайн branch-ээр шийднэ                                   |
+| DELETE | `documents/:id`, `expenses/:id`, `treatments/:id`                              | Resource delete; role/ownership gate                                                              |
+
+## Reception action endpoint-ууд
+
+Route wrapper бүх `GET/POST`-д `RECEPTION` role шаарддаг (`app/api/reception/[resource]/route.ts:5-23`).
+
+| Method | Action/resource                                             | Гол үр дүн                                             |
+| ------ | ----------------------------------------------------------- | ------------------------------------------------------ |
+| GET    | `transaction-methods`                                       | Enabled PaymentMethodOption                            |
+| GET    | `receipt`                                                   | Payment receipt projection                             |
+| GET    | `invoices`, `invoice`                                       | Invoice/InvoiceItem болон payment balance              |
+| GET    | `receivables`, `unbilled`                                   | Үлдэгдэлтэй invoice, нэхэмжлээгүй treatment            |
+| GET    | `queue`                                                     | Өдрийн QueueEntry                                      |
+| GET    | `cash-sessions`                                             | CashSession болон collection/withdrawal мэдээлэл       |
+| GET    | `transactions`                                              | Payment жагсаалт                                       |
+| GET    | `dashboard`, `reports`                                      | Reception KPI болон тайлан                             |
+| GET    | `notifications`                                             | AuditLog/notification projection                       |
+| POST   | `check-in`                                                  | Appointment ARRIVED + QueueEntry                       |
+| POST   | `queue-status`                                              | QueueEntry state transition                            |
+| POST   | `invoice-create`, `invoice-remove-item`, `invoice-finalize` | Invoice draft/line/finalization                        |
+| POST   | `collect`                                                   | Нэг/олон Payment transaction; cashier session шаардана |
+| POST   | `cash-open`, `cash-close`, `cash-withdraw`                  | CashSession/CashWithdrawal                             |
+| POST   | `refund-request`                                            | RefundRequest үүсгэнэ; бодит мөнгө буцаахгүй           |
+| POST   | `patient-archive`                                           | Patient active төлөв/архив                             |
+| POST   | `notifications-read`                                        | Notification read cursor хадгалах                      |
+
+## Authentication ба authorization
+
+- Role enum: `ADMIN`, `DOCTOR`, `RECEPTION`; `prisma/schema.prisma:10-35`.
+- Session token нь random opaque token; database-д SHA-256 digest хадгална. Cookie `httpOnly`, `SameSite=Lax`, production-д secure, 12 цагийн expiry: `lib/auth.ts:6-57`.
+- `requireUser` inactive эсвэл approval хүлээгдэж буй account-ыг reject хийнэ; зөвшөөрөлгүй бол 401/403: `lib/auth.ts:34-40`.
+- Doctor patient scope нь appointment/treatment/transfer хамаарлаар: `lib/auth.ts:70-101`; API resource бүр scope-оо зөв хэрэглэх эсэх чухал.
+- Login bcrypt ашиглаж, үл мэдэгдэх phone-д dummy hash path, phone-based rate limit байна: `app/api/auth/[action]/route.ts:41-135`, `lib/auth.ts:59-68`.
+- Registration-ийн эхний account ADMIN болгох логик advisory lock-той; дараагийн хүсэлт DOCTOR/RECEPTION approval policy-д орно: `lib/accounts.ts:10-45`.
+- Reset token random/hash, expiry, single-use, session invalidation ашиглана: `lib/accounts.ts:63-121,177-220`.
+- Mutation-уудын ихэнхэд `sameOrigin` exact origin/configured `APP_URL` шалгалт: `lib/http.ts:19-28`. Нийтлэг JSON body дээд хязгаар 250KB; response no-store/nosniff: `:29-47`.
+- Validation Zod ашигладаг; `safe()` Zod/Prisma мэдэгдэж буй алдааг 400/404/409 болгоод ерөнхий бусад алдааг generic 500 болгоно: `lib/http.ts:49-87`.
+- Upload: ADMIN/DOCTOR, purpose gate, rate-limit, 5MB, image signature check; Cloudinary: `app/api/upload/route.ts:4-55`.
+
+## Security finding ба засах зөвлөмж
+
+| #   | Эрсдэл                                                                                                                                                    | Severity       | Төлөв / нотолгоо                                                                                                                   | Зөвлөмж                                                                                                         |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1   | Global search нь Doctor-д хамааралгүй өвчтөн/appointment/treatment/invoice balance буцааж болзошгүй                                                       | **HIGH**       | Кодоор батлагдсан; `app/api/erp/global-search/route.ts:8-83`, зөв scope helper `lib/auth.ts:70-88`                                 | Doctor query projection бүрд `patientScope` болон ownership шалгалт хэрэглэх; role-specific regression test     |
+| 2   | Returning contact API нь phone ownership proof-гүй PII profile буцаах                                                                                     | **HIGH**       | Кодод unauthenticated `previouslyVisited` branch-аар name/birth/gender/guardian буцаах; `app/api/public/[action]/route.ts:159-179` | Phone OTP/one-time proof шаардах; хамгийн бага шаардлагатай талбарыг л буцаах                                   |
+| 3   | `HANDOFF_INVOICE` raw body нь type assertion-оор cast хийгдсэн, runtime schema биш; user-supplied patient/service/description/amount draft invoice-д очно | **MEDIUM**     | `app/api/erp/intercom/route.ts:67-126,157-171`                                                                                     | Zod schema; patient-scope/role/service/price/amount consistency шалгах; client input-аас дүнг шууд зөвшөөрөхгүй |
+| 4   | Phone-д суурилсан rate limit тухайн account-ыг түр түгжих боломжтой                                                                                       | **LOW–MEDIUM** | `app/api/auth/[action]/route.ts:90-93`; `lib/auth.ts:59-68`                                                                        | IP + account + device/window hybrid limit, recovery monitoring; proxy trust тохиргоог батлах                    |
+| 5   | Tariff import хэмжээ/row limit болон all-or-nothing transaction байхгүй                                                                                   | **MEDIUM**     | `app/api/erp/tariff/import/route.ts:6-84`; image upload-аас ялгаатай 5MB check байхгүй                                             | Upload cap, row cap, parse-only preview, transaction/batch rollback, import audit                               |
+
+### Шалгасан боловч олдвор батлаагүй зүйл
+
+- **SQL injection:** Prisma query builder/parameterized access зонхилж байна; raw SQL injection батлагдсан жишээ энэ scope-д илрээгүй. Энэ нь бүх query safe гэдгийг батлахгүй.
+- **XSS:** stored/reflected exploit батлаагүй. React escaping нь HTML insertion хэрэглэсэн бүх газрыг орлохгүй; full taint audit хийгдээгүй.
+- **CSRF:** same-origin + SameSite cookie хэрэглэнэ; бүх mutation route-ийн origin check-г ижил түвшинд бүрэн баталгаажуулсан гэж үзээгүй.
+- **Sensitive data:** дээрх хоёр HIGH finding бодит source concern; production disclosure/хандалт болсон гэдгийг мэдэхгүй.
+- **File upload:** image route-ийн validation байна; тариф import-ийн хэмжээ/transaction сул тал тусдаа.
+- **Session/deployment:** secret rotation, proxy Origin/Host handling, deployed TLS/cookie, DB permissions, Cloudinary ACL-г runtime шалгаагүй.
+- **Financial manipulation:** API validation, locks, idempotency код байна; static-аар олдсон discount/retry/invoice draft эрсдэлийг дээр тэмдэглэв. Live transaction concurrency хийгдээгүй.
+
+Энэ аудитад exploit reproduction хийж, live service рүү request явуулаагүй.
+
+
+==============================================================================
+ХЭСЭГ 4: docs/code-audit/03-database-finance.md
+==============================================================================
+
+# 03 — Prisma schema, өгөгдлийн холбоос ба санхүү
+
+## Database ерөнхий зураглал
+
+`prisma/schema.prisma` PostgreSQL provider ашигладаг. Schema-д **29 model**, **4 enum**, **34 FK-bearing relation fields** (inverse талуудыг оруулбал 37 `@relation` annotation), **6 explicit delete action**, **14 unique constraint primary key-ээс гадуур**, **22 secondary index** байна. Энэ нь зөвхөн schema source-ийн тооллого; production database-ийн бодит constraint/migration state шалгагдаагүй.
+
+### Enum
+
+| Enum                | Утга                                                                   | Тайлбар                |
+| ------------------- | ---------------------------------------------------------------------- | ---------------------- |
+| `Role`              | `ADMIN`, `DOCTOR`, `RECEPTION`                                         | Ажилтны эрх            |
+| `ApprovalStatus`    | `PENDING`, `APPROVED`, `REJECTED`                                      | Account approval       |
+| `AppointmentStatus` | `PENDING`, `CONFIRMED`, `ARRIVED`, `COMPLETED`, `CANCELLED`, `NO_SHOW` | Appointment lifecycle  |
+| `PaymentMethod`     | `CASH`, `CARD`, `TRANSFER`, `QPAY`                                     | Төлбөрийн үндсэн төрөл |
+
+Schema line: `prisma/schema.prisma:10-35`.
+
+### Бүх model-ийн scalar field-үүд
+
+`?` нь nullable, `[]` нь array, `=...` нь schema default. ID нь `String @id @default(uuid())` гэж тэмдэглэснээс бусад тохиолдолд UUID string байна. `createdAt`-ын `now()` нь database default.
+
+| Model / source                       | Field-үүд (төрөл, default/nullability)                                                                                                                                                                                                                                                                                                                                                                                                 | Зориулалт                                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **User** `:38-55`                    | `id String`; `name String`; `phone String @unique`; `email String? @unique`; `telegramChatId String=""`; `approvalStatus ApprovalStatus=APPROVED`; `approvedById String?`; `approvedAt DateTime?`; `passwordHash String`; `role Role`; `active Boolean=true`; `createdAt DateTime=now`                                                                                                                                                 | Ажилтны account, contact, role, approval, password hash, идэвх             |
+| **Session** `:57-65`                 | `id String`; `tokenHash String @unique`; `userId String`; `expiresAt DateTime`                                                                                                                                                                                                                                                                                                                                                         | Нэвтэрсэн session-ийн hash болон expiry                                    |
+| **RateLimit** `:67-71`               | `key String @id`; `count Int=1`; `expiresAt DateTime`                                                                                                                                                                                                                                                                                                                                                                                  | Rate limit bucket                                                          |
+| **Doctor** `:73-90`                  | `id String`; `userId String? @unique`; `name String`; `specialty String`; `bio String=""`; `imageUrl String=""`; `telegramChatId String=""`; `active Boolean=true`; `sortOrder Int=0`                                                                                                                                                                                                                                                  | Эмчийн ажиллах/нийтийн танилцуулга; optional User account                  |
+| **Schedule** `:92-100`               | `id String`; `doctorId String`; `weekday Int`; `startTime String`; `endTime String`                                                                                                                                                                                                                                                                                                                                                    | Долоо хоногийн давтамжит хуваарь                                           |
+| **Leave** `:103-119`                 | `id String`; `doctorId String`; `date String`; `startTime String="00:00"`; `endTime String="23:59"`; `reason String`; `kind String="BLOCKED_RANGE"`; `status String="APPROVED"`; `reviewedById String?`; `reviewedAt DateTime?`; `replacesId String?`                                                                                                                                                                                  | Чөлөө, түгжсэн/override хугацаа, шийдвэр                                   |
+| **Service** `:121-136`               | `id String`; `name String`; `imageUrl String=""`; `category String`; `description String=""`; `price Int`; `duration Int=30`; `doctorIds String[]=[]`; `active Boolean=true`; `sortOrder Int=0`                                                                                                                                                                                                                                        | Үйлчилгээ, үнэ, хугацаа, тохирох эмчийн ID array                           |
+| **Patient** `:138-159`               | `id String`; `name String`; `phone String @unique`; `birthDate String=""`; `gender String=""`; `guardianName String=""`; `guardianPhone String=""`; `address String=""`; `allergies String=""`; `medicalHistory String=""`; `active Boolean=true`; `createdAt DateTime=now`                                                                                                                                                            | Өвчтөний таних, холбоо барих, клиникийн мэдээлэл                           |
+| **Appointment** `:161-194`           | `id String`; `patientId String`; `doctorId String`; `serviceId String`; `date String`; `startTime String`; `endTime String`; `status AppointmentStatus=PENDING`; `note String=""`; `contactName String=""`; `birthDate String=""`; `gender String=""`; `guardianName String=""`; `guardianPhone String=""`; `bookingContactId String?`; `repeatOfId String?`; `createdById String?`; `createdAt DateTime=now`                          | Цаг товлол, статус, захиалгын үеийн холбоо барих snapshot, давтан цаг      |
+| **Treatment** `:196-216`             | `id String`; `patientId String`; `doctorId String`; `serviceId String`; `appointmentId String?`; `tooth Int?`; `diagnosis String`; `procedure String`; `note String=""`; `date String`; `amount Int`; `createdAt DateTime=now`                                                                                                                                                                                                         | Эмчилгээ, онош/үйлдэл, шүдний дугаар, үнэ                                  |
+| **Payment** `:218-247`               | `id String`; `patientId String`; `appointmentId String?`; `amount Int`; `method PaymentMethod`; `paymentMethodId String?`; `methodName String=""`; `cashierName String=""`; `receiptBalance Int?`; `note String=""`; `date String`; `createdById String`; `invoiceId String?`; `cashSessionId String?`; `reference String=""`; `idempotencyKey String @unique`; `voidedAt DateTime?`; `voidReason String=""`; `createdAt DateTime=now` | Төлбөрийн ledger row, receipt snapshot, invoice/cash session холболт, void |
+| **PaymentMethodOption** `:250-259`   | `id String`; `name String`; `kind PaymentMethod`; `enabled Boolean=true`; `sortOrder Int=0`; `referenceRequired Boolean=false`; `description String=""`                                                                                                                                                                                                                                                                                | Тохируулж болдог payment option                                            |
+| **Expense** `:261-269`               | `id String`; `title String`; `category String`; `amount Int`; `date String`; `note String=""`; `createdById String`                                                                                                                                                                                                                                                                                                                    | Зарлага                                                                    |
+| **InventoryItem** `:271-281`         | `id String`; `name String`; `sku String @unique`; `unit String="ш"`; `quantity Int=0`; `minimum Int=5`; `supplier String=""`; `active Boolean=true`                                                                                                                                                                                                                                                                                    | Бараа, SKU, үлдэгдэл, доод нөөц                                            |
+| **StockMovement** `:283-291`         | `id String`; `itemId String`; `quantity Int`; `reason String`; `createdById String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                                                          | Барааны орлого/зарлагын хөдөлгөөний мөр                                    |
+| **Document** `:293-304`              | `id String`; `patientId String`; `title String`; `type String`; `content String`; `consentName String=""`; `consentAt DateTime?`; `createdById String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                       | Өвчтөний баримт, зөвшөөрөл                                                 |
+| **Setting** `:306-309`               | `key String @id`; `value String`                                                                                                                                                                                                                                                                                                                                                                                                       | Key/value системийн тохиргоо                                               |
+| **AuditLog** `:311-320`              | `id String`; `actorId String`; `action String`; `entity String`; `entityId String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                                                           | Үйлдлийн audit мөр                                                         |
+| **PasswordReset** `:322-332`         | `id String`; `tokenHash String @unique`; `userId String`; `expiresAt DateTime`; `usedAt DateTime?`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                                           | Нэг удаагийн password reset token hash                                     |
+| **PatientNote** `:334-344`           | `id String`; `patientId String`; `authorId String`; `content String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                                                                         | Өвчтөний дотоод тэмдэглэл                                                  |
+| **PatientTransfer** `:346-360`       | `id String`; `patientId String`; `sourceDoctorId String`; `targetDoctorId String`; `reason String`; `createdById String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                     | Өвчтөн эмч хооронд шилжүүлсэн түүх                                         |
+| **NurseShift** `:362-371`            | `id String`; `name String`; `date String`; `startTime String`; `endTime String`                                                                                                                                                                                                                                                                                                                                                        | Сувилагчийн ээлж                                                           |
+| **BookingContactSession** `:373-381` | `id String`; `tokenHash String @unique`; `phone String`; `profile Json`; `expiresAt DateTime`                                                                                                                                                                                                                                                                                                                                          | Нийтийн booking flow-д хэрэглэгчийн холбоо/profile session                 |
+| **Invoice** `:385-403`               | `id String`; `number String @unique`; `patientId String`; `appointmentId String?`; `status String="DRAFT"`; `discount Int=0`; `total Int=0`; `dueDate String`; `createdById String`; `createdAt DateTime=now`; `finalizedAt DateTime?`                                                                                                                                                                                                 | Нэхэмжлэхийн толгой, нийт, discount, төлөв                                 |
+| **InvoiceItem** `:405-415`           | `id String`; `invoiceId String`; `treatmentId String? @unique`; `serviceId String`; `description String`; `quantity Int=1`; `unitPrice Int`                                                                                                                                                                                                                                                                                            | Нэхэмжлэхийн мөр, treatment-тай нэг-нэгээр холбоход unique                 |
+| **QueueEntry** `:417-434`            | `id String`; `appointmentId String? @unique`; `patientId String`; `doctorId String`; `date String`; `number Int`; `status String="WAITING"`; `arrivedAt DateTime=now`; `calledAt DateTime?`; `startedAt DateTime?`; `completedAt DateTime?`; `createdById String`                                                                                                                                                                      | Өдрийн дараалал, дугаар, timestamp-ууд                                     |
+| **CashSession** `:436-449`           | `id String`; `receptionistId String`; `openingCash Int`; `openedAt DateTime=now`; `closedAt DateTime?`; `actualCash Int?`; `expectedCash Int?`; `discrepancy Int?`; `explanation String=""`                                                                                                                                                                                                                                            | Кассын ээлжийн эхлэл/хаалт/зөрүү                                           |
+| **CashWithdrawal** `:451-459`        | `id String`; `cashSessionId String`; `amount Int`; `reason String`; `createdById String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                                                     | Кассаас мөнгө гаргасан ledger                                              |
+| **RefundRequest** `:461-471`         | `id String`; `paymentId String`; `amount Int`; `reason String`; `status String="REQUESTED"`; `requestedById String`; `createdAt DateTime=now`                                                                                                                                                                                                                                                                                          | Буцаалт хүссэн бүртгэл; өөрөө мөнгө шилжүүлсэн гэсэн үг биш                |
+
+## Relation / FK ба delete behavior
+
+| Parent → Child                                                                                                | Relation field / утга                                                     |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| User → Doctor                                                                                                 | `Doctor.userId`, optional unique                                          |
+| User → Session / PasswordReset                                                                                | `userId`; `Session.user` болон `PasswordReset.user` нь explicit `Cascade` |
+| User → PatientNote                                                                                            | `authorId`                                                                |
+| Doctor → Schedule / Leave                                                                                     | `doctorId`; explicit `Cascade`                                            |
+| Doctor → Appointment / Treatment                                                                              | `doctorId`                                                                |
+| Doctor → PatientTransfer                                                                                      | `sourceDoctorId`, `targetDoctorId`                                        |
+| Patient → Appointment / Treatment / Payment / Invoice / QueueEntry / Document / PatientNote / PatientTransfer | `patientId`                                                               |
+| Service → Appointment / Treatment                                                                             | `serviceId`                                                               |
+| BookingContactSession → Appointment                                                                           | `bookingContactId`; explicit `SetNull`                                    |
+| Appointment → Appointment                                                                                     | `repeatOfId` self relation                                                |
+| Appointment → Treatment / Payment / Invoice / QueueEntry                                                      | `appointmentId`; `QueueEntry.appointmentId` unique                        |
+| Treatment → InvoiceItem                                                                                       | `treatmentId` optional unique                                             |
+| Invoice → InvoiceItem / Payment                                                                               | `invoiceId`                                                               |
+| PaymentMethodOption → Payment                                                                                 | `paymentMethodId`; explicit `Restrict`                                    |
+| CashSession → Payment / CashWithdrawal                                                                        | `cashSessionId`                                                           |
+| Payment → RefundRequest                                                                                       | `paymentId`                                                               |
+| InventoryItem → StockMovement                                                                                 | `itemId`                                                                  |
+
+**Explicit delete behavior:** 4 `Cascade` (`Session.user`, `Schedule.doctor`, `Leave.doctor`, `PasswordReset.user`), 1 `SetNull` (`Appointment.bookingContact`), 1 `Restrict` (`Payment.paymentMethod`). Бусад relation дээр explicit `onDelete` заагаагүй бөгөөд Prisma/PostgreSQL default үйлчилнэ. Production DB дээрх actual FK rules-ийг шалгаагүй.
+
+**Plain scalar ID буюу FK биш:** `Payment.createdById`, `Expense.createdById`, `CashSession.receptionistId`, `CashWithdrawal.createdById`, `RefundRequest.requestedById`, `QueueEntry.doctorId`, `Leave.replacesId` зэрэг. Эдгээр утгад DB FK integrity шууд шаардахгүй. `Service.doctorIds` нь `String[]`; Doctor-той FK relation биш. `InvoiceItem.serviceId`-д schema relation тодорхойлогдоогүй.
+
+**Unique constraints:** Primary key-ээс гадна User phone/email, Session tokenHash, Doctor userId, Schedule(doctorId,weekday), Patient phone, Payment idempotencyKey, InventoryItem SKU, BookingContactSession tokenHash, Invoice number, InvoiceItem treatmentId, QueueEntry appointmentId, QueueEntry(date,number).
+
+**Secondary index:** Session.userId; Leave(doctorId,date), Leave.replacesId; Service(category,active); Appointment(doctorId,date), (patientId,date), (date,status); Treatment(patientId,date); Payment(date,voidedAt), (paymentMethodId,date); AuditLog.createdAt; PasswordReset(userId,expiresAt); PatientNote(patientId,createdAt); PatientTransfer(patientId,targetDoctorId), (sourceDoctorId,createdAt); NurseShift.date; BookingContactSession.expiresAt; Invoice(patientId,status), dueDate; QueueEntry(date,status); CashSession(receptionistId,closedAt); RefundRequest(paymentId,status).
+
+### Data integrity-ийн хязгаар
+
+- Invoice, RefundRequest, QueueEntry болон Leave-ийн зарим төлөв `String`; enum биш.
+- Мөнгөн дүн голчлон `Int`; Prisma schema дээр amount > 0, quantity >= 0, discount <= total гэх мэт DB `CHECK` constraint байхгүй.
+- Date/time олон талбарт `String`; DB түвшинд зөв calendar/time format батлахгүй.
+- CashSession нэг cashier-д нэг нээлттэй session л байх unique partial constraint schema-д алга; аппын lock/logic ашиглана.
+- Service.doctorIds, actor ID, зарим attribution ID нь relation/FK биш. Referential integrity application layer-д үлдэнэ.
+- Schema өөрөө audit trail-ийн log-г засварлах/устгахыг DB түвшинд хориглосон эсэхийг тогтоогоогүй.
+
+## Mermaid ER diagram
+
+Доорх нь schema-д зарласан relation-ийн outline; plain scalar ID-г FK мэтээр зураагүй.
+
+```mermaid
+erDiagram
+  User ||--o| Doctor : userId
+  User ||--o{ Session : userId
+  User ||--o{ PasswordReset : userId
+  User ||--o{ PatientNote : authorId
+  Doctor ||--o{ Schedule : doctorId
+  Doctor ||--o{ Leave : doctorId
+  Doctor ||--o{ Appointment : doctorId
+  Doctor ||--o{ Treatment : doctorId
+  Doctor ||--o{ PatientTransfer : sourceDoctorId
+  Doctor ||--o{ PatientTransfer : targetDoctorId
+  Patient ||--o{ Appointment : patientId
+  Patient ||--o{ Treatment : patientId
+  Patient ||--o{ Payment : patientId
+  Patient ||--o{ Invoice : patientId
+  Patient ||--o{ QueueEntry : patientId
+  Patient ||--o{ Document : patientId
+  Patient ||--o{ PatientNote : patientId
+  Patient ||--o{ PatientTransfer : patientId
+  Service ||--o{ Appointment : serviceId
+  Service ||--o{ Treatment : serviceId
+  BookingContactSession o|--o{ Appointment : bookingContactId
+  Appointment o|--o{ Appointment : repeatOfId
+  Appointment o|--o{ Treatment : appointmentId
+  Appointment o|--o{ Payment : appointmentId
+  Appointment o|--o{ Invoice : appointmentId
+  Appointment o|--o| QueueEntry : appointmentId
+  Treatment o|--o| InvoiceItem : treatmentId
+  Invoice ||--o{ InvoiceItem : invoiceId
+  Invoice o|--o{ Payment : invoiceId
+  PaymentMethodOption o|--o{ Payment : paymentMethodId
+  CashSession o|--o{ Payment : cashSessionId
+  CashSession ||--o{ CashWithdrawal : cashSessionId
+  Payment ||--o{ RefundRequest : paymentId
+  InventoryItem ||--o{ StockMovement : itemId
+
+  RateLimit {
+    string key PK
+  }
+  Expense {
+    string id PK
+    int amount
+  }
+  Setting {
+    string key PK
+  }
+  AuditLog {
+    string id PK
+  }
+  NurseShift {
+    string id PK
+  }
+```
+
+ER model definitions болон relation source: `prisma/schema.prisma:38-471`.
+
+## Санхүүгийн формула ба workflow
+
+| Тооцоолол                       | Кодын formula, source fields                                                          | Кодын байрлал                                               | Аудит                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Invoice gross total             | `Σ(quantity × unitPrice)`                                                             | `lib/reception.ts:219-248`                                  | `discount`-ийг хасаагүй                                                                                       |
+| Invoice paid                    | Тухайн invoice-ийн `voidedAt = null` төлбөрүүдийн нийлбэр                             | `lib/reception-domain.ts:39-52`                             | Ledger sum                                                                                                    |
+| Invoice balance                 | `max(total − paid, 0)`                                                                | `lib/reception-domain.ts:39-52`                             | Илүү төлбөрийг сөрөг balance болгохгүй                                                                        |
+| Invoice credit                  | `max(paid − total, 0)`                                                                | `lib/reception-domain.ts:39-52`                             | Гэхдээ overpayment collect логик серверт хориглох ёстой                                                       |
+| Cash expected                   | `openingCash + non-voided CASH payments − withdrawals`                                | `lib/reception-domain.ts:54-64`                             | CASH method-оор л кассын дүн                                                                                  |
+| Cash discrepancy                | `actualCash − expectedCash`                                                           | `lib/reception.ts:373-418`                                  | Зөрүү тайлбар шаардах flow байна                                                                              |
+| Collection allocations          | 1–12 эерэг дүн; `Σ allocations = requested amount`; idempotency UUID                  | `lib/reception-domain.ts:65-84`; `lib/reception.ts:253-356` | Transaction + cash/invoice/payment-method lock                                                                |
+| General report revenue          | Сонгосон хугацааны `voidedAt = null` Payment amount-ийн нийлбэр                       | `lib/reports.ts:8-59`                                       | Payment-ийн огноогоор                                                                                         |
+| General report expense          | Сонгосон хугацааны Expense amount-ийн нийлбэр                                         | `lib/reports.ts:8-59,61-74`                                 | Expense огноогоор                                                                                             |
+| General report charges          | Treatment amount нийлбэр                                                              | `lib/reports.ts:8-59`                                       | Эмчилгээний огноо/бүртгэлийн query                                                                            |
+| Net                             | `revenue − expense`                                                                   | `lib/reports.ts:56-59,140-144`                              | Эмчийн share/commission formula биш                                                                           |
+| General balance                 | `charges − revenue`                                                                   | `lib/reports.ts:56-59,140-144`                              | Invoice receivable-тай ижил үзүүлэлт биш                                                                      |
+| Monthly                         | Payment/Expense date-г `YYYY-MM` бүлэглэх                                             | `lib/reports.ts:61-74`                                      | Жилийн тусгай commission тооцоо олдоогүй                                                                      |
+| Service-filtered revenue        | Payment нь appointment-той бөгөөд appointment-ийн `serviceId` таарсан тохиолдолд орно | `lib/reports.ts:8-31,108-120`                               | Invoice-тэй ч appointment/service relation-гүй төлбөр тухайн service-д хамаарахгүй; expense шүүлтэд хасагдана |
+| Reception dashboard billed      | Түүхэн invoice item/treatment дүн + хугацаанд finalize хийсэн invoice total           | `lib/reception.ts:752-780,797-805`                          | Historical болон finalize date өөр time basis                                                                 |
+| Reception dashboard outstanding | Бүх FINALIZED invoice-ийн current balance                                             | `lib/reception.ts:879-900`                                  | Тайлангийн period-д хязгаарлагдахгүй                                                                          |
+| Refund requested total          | `createdAt` хугацаанд үүссэн RefundRequest amount                                     | `lib/reception.ts:769-779,900`                              | Status filter алга; requested/rejected/өөр төлөв хольж болзошгүй                                              |
+
+**Олдоогүй тооцоо:** Эмчийн хувь/commission тооцох schema field эсвэл formula энэ static audit-д олдоогүй. Жилийн тайлан нь report period/month grouping-ээс бүрдэх боломжтой боловч цэвэр жилийн ашиг/commission тусгай formula гэж батлаагүй.
+
+## Санхүүгийн эрсдэлийн жагсаалт
+
+1. **HIGH — discount үл хэрэгжсэн:** `Invoice.discount` schema-д бий боловч finalize `total`-оос хасдаггүй. Хөнгөлөлттэй invoice дүн зөрөх эрсдэл. `schema.prisma:385-403`; `lib/reception.ts:219-248`.
+2. **MEDIUM — allocation retry sorting:** retry-гийн Payment idempotency key lexicographic sort нь 11–12 мөрийн `:10` болон `:2` дарааллыг сольж, request array order-той зөрүүлж болзошгүй. `lib/reception.ts:258-276`.
+3. **MEDIUM — dashboard definitions өөр суурьтай:** outstanding all-time, collected period, refund status-гүй; өөр тайлангийн `charges − revenue` finalized invoice receivable биш. `lib/reception.ts:752-780,879-900`; `lib/reports.ts:56-59`.
+4. **MEDIUM — DB financial constraints дутуу:** amount, quantity, discount checks нь schema түвшинд байхгүй. App validation нь raw DB write/өөр интеграцад ижил баталгаа өгөхгүй.
+5. **LOW–MEDIUM — нэг нээлттэй cash session app-level:** locks normal flow-г зохицуулдаг ч unique DB constraint алга. `lib/reception.ts:253-257,358-418`; `schema.prisma:436-449`.
+6. **LOW–MEDIUM — external reference duplicate хамгаалалт app-level:** transaction lock/query ашигладаг; external reference unique constraint schema-д алга. `lib/reception.ts:317-326`.
+7. **Refund хүсэлт бол төлбөр биш:** RefundRequest нь хүсэлт/approval төлөв; бодит cash/card/payment gateway outflow хийдэг код гэж үзэж болохгүй. `schema.prisma:461-471`; `lib/reception.ts:421-443`.
+
+## Тест ба database runtime limit
+
+- Prisma validation/generate, migration status, database constraints, backup/restore шалгаагүй.
+- Payment/cash workflows-ийн test scripts repository-д байна; энэ аудитад ажиллуулаагүй.
+- Actual PostgreSQL concurrency, transaction rollback, production migration state **баталгаажаагүй**. Test configuration-ийн local `_test` шаардлага: `playwright.config.ts:4-14`.
+
+
+==============================================================================
+ХЭСЭГ 5: docs/code-audit/04-workflows-qa-quality.md
+==============================================================================
+
+# 04 — Workflow, UI/UX, QA ба кодын чанар
+
+## Business workflow-ийн кодын trace
+
+Доорх алхам нь source-д харагдах урсгал. Алхам тутмын request/response-ийг live UI болон database-д ажиллуулж шалгаагүй.
+
+### A. Өвчтөн бүртгэх
+
+1. Reception list/quick action-оос “Шинэ өвчтөн бүртгэх” modal, эсвэл workspace patient module-ийн add action нээнэ (`app/erp/reception.tsx:587-641,1458-1480`; `app/erp/workspace.tsx:810-887`).
+2. `EntityForm` нь нэр, phone, төрсөн огноо, gender, guardian, address талбар гаргана. Reception хувилбарт allergy/medical history байхгүй (`app/erp/patient-fields.ts`; `reception.tsx:1452-1465`).
+3. HTML required/maxlength болон API Zod validation ажиллана. Patient schema нь phone normalization/validation ашиглана (`lib/validation.ts:26-38`; `lib/domain.ts:25-29`).
+4. Submit нь `POST /api/erp/patients` явуулна; засвар бол `PATCH /api/erp/patients/{id}` (`reception.tsx:1452-1470`; `workspace.tsx:1600-1640`).
+5. Backend session, role, schema шалгана. Reception-аас ирсэн payload-д `allergies`, `medicalHistory` хасагдаж, эдгээр clinical field хадгалагдсаныг demographic edit өөрчлөхгүй (`app/api/erp/[...path]/route.ts:1123-1125,1335-1340`).
+6. Backend Patient model-д create/update хийнэ; phone unique тул давхардал conflict болно (`prisma/schema.prisma:138-159`; API POST/PATCH patient branch `app/api/erp/[...path]/route.ts`).
+7. Frontend API алдааг form-д харуулна; амжилтад `saved()` refresh/toast flow-г эхлүүлнэ (`workspace.tsx:1600-1640`; `ui.tsx:630-815`).
+8. Patient table-ээс “Карт харах” нь `GET /api/erp/patients/{id}` дуудна (`workspace.tsx:2240-2289` болон list action).
+9. Detail card нь role/scope-т таарсан эмнэлгийн мэдээлэл, эмчилгээ, note, odontogram харуулна.
+
+**Төлөв:** source flow бүрэн тодорхой; database insert, toast, list refresh-ийн runtime шалгалт хийгдээгүй.
+
+### B. Цаг захиалах
+
+1. Нийтийн хэрэглэгч `/booking` руу орно. Алхам 1 public catalog-аас service сонгоно (`public-clinic.tsx:73-76,283-350`).
+2. Алхам 2-д eligible doctor, date, time сонгоно. UI `/api/public/suggestions`-аар slot хүснэ; календар `/api/public/calendar` ашиглаж болно (`public-clinic.tsx:141-150,352-527`; `availability-calendar.tsx:34-102`).
+3. Алхам 3-д нэр, phone, optional note оруулна; phone/profile урсгал нь public contact session-тэй холбоотой байж болно.
+4. Submit `POST /api/public/booking`; API booking schema/available-time-г шалгаж, `createBooking`-ийг дуудна (`app/api/public/[action]/route.ts:154-235`; `lib/booking.ts:25-54,66-165`).
+5. `createBooking` нь doctor scheduling lock авч, transaction дотор availability-г дахин тооцож, patient-ийг phone-оор upsert, appointment үүсгэнэ (`lib/booking.ts:66-165`).
+6. UI validation/API error, no-slots, loading эсвэл success confirmation харуулна (`public-clinic.tsx:564-705`).
+7. Telegram/notification delivery нь live орчны secret/config болон provider-оос хамаарах тул энд баталгаажаагүй.
+
+**Төлөв:** давхар booking-ээс сэргийлэх server logic source-д байна; цагийн zone/production concurrency live-тест хийгдээгүй.
+
+### C. Эмнэлэгт ирэх ба Queue
+
+1. Reception patient/appointment list-ээс хүнээ хайж, карт/захиалгыг сонгоно (`reception.tsx:675-822,917-960`).
+2. “Ирлээ”/check-in action нь `POST /api/reception/check-in` дуудна.
+3. Сервер Reception role шалгаад appointment/doctor болон ижил өдрийн queue-г lock хийнэ, `QueueEntry` нэмж, appointment status-ийг `ARRIVED` болгоно (`lib/reception.ts:61-130`).
+4. Queue status action нь `POST /api/reception/queue-status`; transition rule/date шалгаж хүлээж буй → дуудсан/эхэлсэн/дууссан зэрэг төлөв шилжүүлнэ (`lib/reception.ts:138-169`).
+5. Reception dashboard болон queue view refresh/poll хийж шинэ төлөв харуулна (`reception.tsx:230-381`).
+6. Queue completion нь Appointment-г автоматаар `COMPLETED` болгохгүй; төлбөр/нэхэмжлэх үүсгэхгүй. Эдгээр нь тусдаа action.
+
+**Төлөв:** алхам/модель холбоос source-д байна; live arrival/queue state баталгаажаагүй.
+
+### D. Эмчилгээ хийх ба бүртгэх
+
+1. Patient card, appointment row эсвэл treatment module-оос patient/appointment сонгоно.
+2. “Эмчилгээ бүртгэх” form нь tooth, diagnosis, procedure, service, doctor, amount зэрэг утга хүлээн авна (`workspace.tsx` treatment modal; `ui.tsx:630-815`).
+3. Submit `POST /api/erp/treatments` дуудна.
+4. Backend Zod validation болон patient access, doctor ownership, appointment–patient–doctor–service consistency шалгана (`app/api/erp/[...path]/route.ts:1209-1230`).
+5. `Treatment` model-д онош, процедур, огноо, үнэ хадгална (`prisma/schema.prisma:196-216`).
+6. BOM материалын consumption нь дараах best-effort ажил; `lib/bom.ts:117-120` дээр алдааг залгидаг. Энэ нь treatment хадгалалт амжилттай болсон ч inventory consumption failure хэрэглэгчид ил тод харагдахгүй байж болох бизнесийн хязгаар.
+7. Treatment үүссэнээр payment автоматаар авсан гэсэн үг биш. Reception-ийн invoice/POS нь invoiceable treatments-ийг тусдаа workflow-оор нэхэмжилнэ (`lib/reception.ts:171-251`).
+
+**Төлөв:** эмчилгээний хадгалалт/permission source-д байна; BOM ба billing synchronization live баталгаажаагүй.
+
+### E. Төлбөр, invoice, cashier
+
+1. Reception POS-д draft invoice үүсгэнэ (`POST /api/reception/invoice-create`), invoice мөрийг нэмж/хасаж, finalize хийнэ (`invoice-remove-item`, `invoice-finalize`).
+2. Finalize нь invoice line-ийн `quantity × unitPrice` нийлбэрээр total үүсгэнэ; `discount` хэрэгжээгүй.
+3. Касс нээлттэй байх үед cashier төлбөрийн method болон нэг/олон allocation сонгож `POST /api/reception/collect` явуулна.
+4. Backend 1–12 эерэг allocation болон нийт дүнгийн тэнцлийг шалгана; cashier, invoice, method lock авна; invoice үлдэгдэл, enabled method/reference/idempotency-г шалгаад Payment мөр(үүд)-ийг transaction дотор үүсгэнэ (`lib/reception.ts:253-356`; `reception-domain.ts:65-84`).
+5. Амжилтад receipt/refresh; алдаанд form feedback гарах ёстой. Browser/network/DB-аар шалгаагүй.
+6. Payment-ийг Reception legacy create/delete route-оос хийхгүй; Admin void flow өөр permission-тэй. Шинэ POS Payment mutation нь invoice/cash session холбоостой.
+7. Refund button нь `RefundRequest` хүсэлт үүсгэнэ. Энэ нь payment gateway/bank руу буцаалт гүйцэтгэхгүй (`lib/reception.ts:421-443`).
+
+**Төлөв:** ledger, idempotency, locks source-д байна; discount, retry edge case болон production reconciliation-ийн эрсдэлийг [03](03-database-finance.md)-д жагсаав.
+
+### F. Өдөр/касс хаах
+
+1. Reception cash tab-аас CashSession нээнэ; opening cash бүртгэнэ (`POST /api/reception/cash-open`).
+2. Төлбөрүүдийн CASH дүн, withdrawal мөрүүд session-д холбогдоно.
+3. Зарлага/withdrawal хүсэлтэд amount/reason өгч `POST /api/reception/cash-withdraw` явуулна.
+4. Close үед cashier actual cash оруулна; сервер expected cash-ийг opening + nonvoided CASH payments − withdrawals гэж тооцно.
+5. Зөрүү `actual − expected`; зөрүүтэй үед тайлбар шаардаж CashSession-д хаалтын үзүүлэлт хадгална (`lib/reception.ts:373-418`, `lib/reception-domain.ts:54-64`).
+6. Close report/dashboard нь тусдаа query/filter definition ашиглаж болох тул report “collected” болон session balance ижил хэмжүүр гэж үзэхгүй.
+
+**Төлөв:** source workflow байгаа; нэг cashier-ийн зэрэг нээлттэй session-ийг schema unique constraint бус application locking хамгаалдаг. DB concurrency баталгаажаагүй.
+
+## UI/UX аудит
+
+### Ажиглагдсан сайн талууд (source-level)
+
+- Монгол хэлтэй role-specific menu, public booking wizard, loading/error/empty states бүхий олон form/list байна.
+- `aria-label`, `aria-describedby`, `aria-invalid`, focus-visible styles болон named table regions олон shared control-д байна.
+- Reception хүснэгтүүд horizontal scrolling ашигладаг; хөндлөн scroll-ийг page-wide overflow гэж андуурахгүй байх.
+- Patient card-ийн odontogram `readOnly`-г Reception дээр ашиглаж, treatment action-ыг нуух pattern байна.
+- Modal form busy үед cancel/close хаах guard, submit busy state байгаа.
+
+### Өндөр итгэлтэй асуудал
+
+| Түвшин     | Асуудал                                                                     | Нотолгоо                                                                 | Нөлөө                                                            |
+| ---------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| MEDIUM     | Command palette dialog accessible name, focus trap/return focus харагдахгүй | `app/components/command-palette.tsx:31-38,112-114`                       | Screen reader/keyboard хэрэглэгч overlay-г бүрэн удирдахгүй байх |
+| MEDIUM     | Doctor intercom `try/finally` нь error catch/user feedback-гүй              | `app/erp/doctor-home.tsx:292-378`; throw helper `app/erp/ui.tsx:133-149` | Request failure үед мэдэгдэлгүй/Unhandled rejection байх         |
+| LOW–MEDIUM | Command-palette search failure “үр дүн олдсонгүй” мэт болох боломжтой       | `app/components/command-palette.tsx:48-70,129-133`                       | Хэрэглэгч серверийн алдааг хайлтын үр дүнгүй гэж ойлгоно         |
+| LOW        | ERP catch-all route том, resource/verb dispatch нэг файлд төвлөрсөн         | `app/api/erp/[...path]/route.ts:88-1620`                                 | Permission review болон өөрчлөлтийн maintainability буурна       |
+| MEDIUM     | Tariff import size/row guard ба transaction тодорхойгүй                     | `app/api/erp/tariff/import/route.ts:6-84`                                | Дутуу import/нөөцийн ачаалал                                     |
+
+### Үзлэг хийгдээгүй UX хэмжүүр
+
+- Button-ийн touch target, contrast ratio, font rendering, modal scroll trapping, screen-reader semantics, keyboard tab order, actual mobile layout/overflow-г энэ аудитад хэмжээгүй.
+- Empty/loading/error state component-ууд source дээр харагддаг ч бүх route дээр бүх state-ийг үүсгэн ажиглаагүй.
+- Бүх icon button, tooltip, native date picker болон dynamic menu-г runtime дээр нэг бүрчлэн шалгаагүй.
+- Public booking/calendar source нь breakpoint-тэй ч mobile usability-г browser хэмжилтээр баталгаажуулаагүй.
+
+## Кодын чанар ба maintainability
+
+1. **Catch-all API төвлөрөл:** 4 HTTP verb, олон resource/action нэг handler module-д 1500+ мөрөөр байрладаг (`app/api/erp/[...path]/route.ts:88-1620`). Шинэ route нэмэх бүрт handler, role guard, validation, audit consistency алдах эрсдэлийг өсгөнө.
+2. **Type assertion runtime validation биш:** Intercom body TypeScript cast хийгдсэн; JSON зөв parse болсон нь field төрөл/бизнесийн нөхцөл зөв гэдгийг батлахгүй (`app/api/erp/intercom/route.ts:67-82`).
+3. **Tariff import atomic биш:** row-by-row mutation; transaction алга (`app/api/erp/tariff/import/route.ts:27-84`).
+4. **Best-effort inventory side effect:** BOM consumption failure-г залгидаг (`lib/bom.ts:117-120`); API success ба stock ledger төлөв зөрөх боломжтой.
+5. **DB төрлийн хатуу байдал:** Status/date/amount-ын зарим field `String`/`Int`; enum/check/FK байхгүй хэсэг их. Хүчингүй direct write-ийг DB өөрөө бүрэн хаахгүй.
+6. **Test command зөрүү:** `package.json:19` `tsx --test tests/*.test.ts` гэдэг боловч current working tree-д `tests/` хавтас/`*.test.ts` олдоогүй; E2E нь `e2e/` дор, бусад тест `scripts/` дор байна.
+7. **TypeScript `any`:** API болон `lib` хүрээнд `any`, `as any`, `@ts-ignore`, `eslint-disable` match олдоогүй. Бүх app/project-ийн global count хийгээгүй; тиймээс “төсөлд any байхгүй” гэж дүгнэхгүй.
+8. **N+1 / query performance:** Database workload/profile, query count, production өгөгдлийн хэмжээ байхгүй тул N+1, latency, memory issue-г баталж/үгүйсгэж чадахгүй.
+9. **Error feedback consistency:** Зарим action local error/toast-той; intercom болон global search дээрх дээрх exception-ууд user-facing failure мэдээллээ алддаг.
+
+## QA / тестийн төлөв
+
+| Шалгалт                 | Энэ аудитын үр дүн | Тайлбар                                                                                                                  |
+| ----------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| TypeScript              | Ажиллуулаагүй      | Энэ даалгаварт code өөрчлөлт хийхгүй; зөвхөн Markdown үүсгэсэн                                                           |
+| Production build        | Ажиллуулаагүй      | Өгөгдөл/код өөрчлөлтгүй; build логыг энэ аудитад шинэчлээгүй                                                             |
+| ESLint                  | Ажиллуулаагүй      | Workspace-д өмнө нь үлдсэн зөрчил байгаа эсэхийг шинээр батлаагүй                                                        |
+| Unit test directory     | Олдоогүй           | `package.json` script mismatch байж болох; command ажиллуулаагүй                                                         |
+| E2E                     | Ажиллуулаагүй      | `playwright.config.ts:4-14` тусдаа localhost `_test` DB шаарддаг; DB үүсгэх/өөрчлөхгүй байх хүсэлтийг хүндэтгэв          |
+| Test scripts            | Source дээр байна  | `scripts/test-reception.mjs`, `test-reception-browser.mjs`, `test-v2-workflows.mjs` зэрэг; энэ audit-д execute хийгээгүй |
+| Browser/keyboard/mobile | Ажиллуулаагүй      | Authenticated session болон тестийн өгөгдөл шаарддаг бүх flow-г баталгаажаагүй                                           |
+| Database/migration      | Ажиллуулаагүй      | Production ба тусгаар тестийн DB аль алинд холбогдоогүй                                                                  |
+| External services       | Ажиллуулаагүй      | Telegram, Cloudinary, SMTP, PDF delivery runtime нь unverified                                                           |
+
+Энэ файлын “source дээр байгаа” гэдэг нь зөвхөн code path-ийг олсон гэсэн утгатай; automated test pass, UI click pass эсвэл production success гэсэн баталгаа биш.

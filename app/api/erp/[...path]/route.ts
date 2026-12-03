@@ -7,7 +7,7 @@ import {
   reviewLeave,
   weekSchema,
 } from "@/lib/schedule-actions";
-// work coverage import omitted
+import { ensureWorkCoverage } from "@/lib/work-schedule-server";
 import { createHash, randomBytes } from "node:crypto";
 import {
   telegramConfig,
@@ -20,6 +20,7 @@ import {
   webhookSecret,
 } from "@/lib/telegram";
 import {
+  publicSettingKeys,
   editableSettingKeys,
   settingValue,
   clinicBatchSchema,

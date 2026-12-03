@@ -92,14 +92,16 @@ export async function reportData(params: URLSearchParams) {
     ]),
   );
   const byDoctor = Object.values(
-    appointments.reduce(
-      (acc, a) => {
-        acc[a.doctor.id] ??= { name: a.doctor.name, count: 0 };
-        acc[a.doctor.id].count++;
-        return acc;
-      },
-      {} as Record<string, { name: string; count: number }>,
-    ),
+    appointments
+      .filter((a) => a.status !== "CANCELLED" && a.status !== "NO_SHOW")
+      .reduce(
+        (acc, a) => {
+          acc[a.doctor.id] ??= { name: a.doctor.name, count: 0 };
+          acc[a.doctor.id].count++;
+          return acc;
+        },
+        {} as Record<string, { name: string; count: number }>,
+      ),
   );
   const byService = services.map((service) => ({
     ...service,

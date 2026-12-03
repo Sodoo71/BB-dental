@@ -84,7 +84,10 @@ export const userSchema = z.object({
 export const registrationSchema = z
   .object({
     name: text,
-    email: emailSchema,
+    email: emailSchema
+      .or(z.literal(""))
+      .transform((value) => value || null)
+      .optional(),
     phone: phoneSchema,
     telegramChatId: telegramSchema,
     password: passwordSchema,
