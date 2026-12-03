@@ -10,7 +10,7 @@ import {
   UserRoundCog,
 } from "lucide-react";
 import { useUser } from "./shell";
-import PendingRegistrations from "./pending-registrations";
+import AdminDashboard from "./admin-dashboard";
 import { roleNames, today } from "@/lib/domain";
 export default function RoleHome() {
   const user = useUser();
@@ -95,7 +95,7 @@ export default function RoleHome() {
         </div>
         <span className="role-welcome-mark">BB</span>
       </div>
-      {user.role === "ADMIN" && <PendingRegistrations />}
+      {user.role === "ADMIN" && <AdminDashboard />}
       <div className="role-actions">
         {actions.map((a) => (
           <Link key={a.href} href={a.href}>

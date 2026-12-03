@@ -646,6 +646,11 @@ function WorkspaceData({ module }: { module: string }) {
     setLoading(true);
   }
   const load = useCallback(async () => {
+    // The admin dashboard loads its own data (AdminDashboard).
+    if (module === "dashboard" && user.role === "ADMIN") {
+      setLoading(false);
+      return;
+    }
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -1105,7 +1110,7 @@ function WorkspaceData({ module }: { module: string }) {
       {loading && !data && !items.length ? (
         <LoadingSkeleton />
       ) : !error &&
-        (module === "dashboard" ||
+        ((module === "dashboard" && user.role !== "ADMIN") ||
           module === "reports" ||
           module === "finance") &&
         data ? (
@@ -1127,7 +1132,7 @@ function WorkspaceData({ module }: { module: string }) {
             })
           }
         />
-      ) : module === "services" && user.role === "ADMIN" ? (
+      ) : module === "dashboard" && user.role === "ADMIN" ? null : module === "services" && user.role === "ADMIN" ? (
         <ServicesManager
           version={version}
           onEdit={(item) => setForm({ resource: "services", item })}

@@ -80,6 +80,7 @@ import {
 } from "@/lib/booking";
 import * as v from "@/lib/validation";
 import { reportData } from "@/lib/reports";
+import { adminDashboard } from "@/lib/admin-dashboard";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 const staff = ["ADMIN", "RECEPTION"] as const;
@@ -344,6 +345,10 @@ export async function GET(req: Request, ctx: Ctx) {
           select: { id: true, name: true, specialty: true },
         }),
       });
+    if (resource === "admin-dashboard") {
+      permit(user, resource, ["ADMIN"]);
+      return json(await adminDashboard());
+    }
     if (resource === "dashboard") {
       if (user.role === "ADMIN" && q.get("view") !== "doctor-home")
         return json(await reportData(q));

@@ -48,7 +48,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Өдрийн тойм, үндсэн үзүүлэлтүүд.",
     defaultRoles: ["ADMIN", "DOCTOR", "RECEPTION"],
     sections: ["dashboard"],
-    erp: ["dashboard", "options", "global-search", "intercom"],
+    erp: ["dashboard", "admin-dashboard", "options", "global-search", "intercom"],
     reception: ["dashboard"],
     core: true,
   },
@@ -186,7 +186,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Орлого, үйлчилгээ, эмчийн тайлан, экспорт.",
     defaultRoles: ["ADMIN"],
     sections: ["reports"],
-    erp: ["reports", "admin-dashboard"],
+    erp: ["reports"],
     reception: [],
   },
   {
