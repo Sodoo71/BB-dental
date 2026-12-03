@@ -14,6 +14,12 @@ import { dateSchema, timeSchema } from "./domain";
 import { workIntervals } from "./work-schedule";
 import { availableTimes } from "./available-times";
 import {
+  appointmentWebUrl,
+  bookingEventTitle,
+  bookingKeyboard,
+  type BookingEvent,
+} from "./booking-notify";
+import {
   appointmentDuration,
   parseGeneralMinutes,
   rankDoctorsForAutoAssign,
@@ -306,7 +312,8 @@ export async function notifyDoctor(
   }
 }
 
-export function bookingMessage(a: {
+export function bookingMessage(
+  a: {
   date: string;
   startTime: string;
   doctor: { name: string };
@@ -314,7 +321,9 @@ export function bookingMessage(a: {
   service?: { name: string } | null;
   contactName?: string;
   note?: string;
-}) {
+},
+  event: BookingEvent = "created",
+) {
   const day = new Intl.DateTimeFormat("mn-MN", {
     year: "numeric",
     month: "long",
@@ -322,7 +331,7 @@ export function bookingMessage(a: {
     weekday: "long",
     timeZone: "Asia/Ulaanbaatar",
   }).format(new Date(`${a.date}T12:00:00+08:00`));
-  return `🦷 ШИНЭ ЦАГИЙН ЗАХИАЛГА\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${serviceLabel(a.service)}${a.note ? `\n📝 Гомдол: ${a.note.slice(0, 300)}` : ""}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:`;
+  return `${bookingEventTitle[event]}\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${serviceLabel(a.service)}${a.note ? `\n📝 Гомдол: ${a.note.slice(0, 300)}` : ""}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}${event === "cancelled" ? "" : "\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:"}`;
 }
 export function bookingActionTag(a: {
   date: string;
@@ -335,6 +344,10 @@ export function bookingActionTag(a: {
     .digest("hex")
     .slice(0, 8);
 }
+/**
+ * Notifies the appointment's doctor (incl. an admin who also works as a
+ * doctor) about a new, changed or cancelled booking.
+ */
 export async function notifyBooking(
   a: Parameters<typeof bookingMessage>[0] & {
     id: string;
@@ -342,26 +355,32 @@ export async function notifyBooking(
     serviceId: string | null;
     doctor: { name: string; telegramChatId: string };
   },
+  event: BookingEvent = "created",
 ) {
   return notifyDoctor(
     a.doctor.telegramChatId,
-    bookingMessage(a),
+    bookingMessage(a, event),
     undefined,
     "booking",
     undefined,
-    {
-      inline_keyboard: [
-        [
-          {
-            text: "✅ Баталгаажуулах",
-            callback_data: `appt:confirm:${a.id}:${bookingActionTag(a)}`,
-          },
-          {
-            text: "❌ Цуцлах",
-            callback_data: `appt:cancel:${a.id}:${bookingActionTag(a)}`,
-          },
-        ],
-      ],
-    },
+    bookingKeyboard(
+      event,
+      a.id,
+      bookingActionTag(a),
+      appointmentWebUrl(process.env.APP_URL, a.id),
+    ),
   );
+}
+
+/** Loads an appointment and notifies its doctor; never throws. */
+export async function notifyAppointment(id: string, event: BookingEvent) {
+  try {
+    const appointment = await db.appointment.findUnique({
+      where: { id },
+      include: { doctor: true, service: true, patient: true },
+    });
+    if (appointment) await notifyBooking(appointment, event);
+  } catch {
+    console.error("Telegram appointment notification failed");
+  }
 }

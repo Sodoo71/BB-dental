@@ -6420,3 +6420,36 @@ body:has(.auth-portal) .theme-switcher {
   max-height: 220px;
   overflow-y: auto;
 }
+
+/* Appointment opened from Telegram */
+.appointment-focus {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 2px solid var(--erp-accent, #0f766e);
+  background: var(--brand-surface, #e8f4f2);
+}
+.appointment-focus h2 {
+  margin: 4px 0;
+  font-size: 18px;
+}
+.appointment-focus p {
+  margin: 0;
+}
+.appointment-focus-note {
+  margin-top: 6px !important;
+  color: #475569;
+}
+.appointment-focus-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.appointment-focus-actions > * {
+  min-height: 44px;
+}

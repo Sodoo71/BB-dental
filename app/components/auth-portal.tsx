@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import { safeNextPath } from "@/lib/safe-redirect";
 import AuthStory, { AuthMobileBrand } from "./auth-story";
 import PasswordInput from "./password-input";
 
@@ -178,8 +179,12 @@ export default function AuthPortal({
         kind: "success",
         title: "Амжилттай нэвтэрлээ. Ажлын орчин руу шилжүүлж байна.",
       });
+      // Return to the page that required login (internal /erp paths only).
+      const next = safeNextPath(
+        new URLSearchParams(window.location.search).get("next"),
+      );
       window.setTimeout(() => {
-        router.push("/erp");
+        router.push(next);
         router.refresh();
       }, 450);
     } catch {

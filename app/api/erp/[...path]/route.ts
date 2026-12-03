@@ -76,6 +76,7 @@ import {
   availability,
   notifyDoctor,
   notifyBooking,
+  notifyAppointment,
   generalAppointmentMinutes,
 } from "@/lib/booking";
 import * as v from "@/lib/validation";
@@ -417,6 +418,21 @@ export async function GET(req: Request, ctx: Ctx) {
     if (resource === "reports") {
       permit(user, resource, ["ADMIN"]);
       return json(await reportData(q));
+    }
+    if (resource === "appointments" && id) {
+      // Single appointment (Telegram «Веб дээр нээх» link). Doctors see only
+      // their own appointments.
+      const appointment = await db.appointment.findUnique({
+        where: { id },
+        include: {
+          patient: { select: { id: true, name: true, phone: true } },
+          doctor: { select: { id: true, name: true } },
+          service: { select: { id: true, name: true } },
+        },
+      });
+      if (!appointment || (user.role === "DOCTOR" && appointment.doctorId !== user.doctor?.id))
+        throw new ApiError(404, "Захиалга олдсонгүй.");
+      return json(appointment);
     }
     if (resource === "appointments") {
       const scopedDoctor = doctorFilter(user, q);
@@ -1324,7 +1340,18 @@ export async function POST(req: Request, ctx: Ctx) {
         if (force) await tx.auditLog.create({ data: { actorId: user.id, action: "APPOINTMENT_SCHEDULE_OVERRIDE", entity: "appointments", entityId: id } });
         return appointment;
       });
-      await notifyBooking(moved);
+      // Same doctor → "changed"; moved to another doctor → the old doctor
+      // gets a cancellation and the new doctor a new booking.
+      if (previous.doctorId === moved.doctorId) await notifyBooking(moved, "changed");
+      else {
+        const oldDoctor = await db.doctor.findUnique({ where: { id: previous.doctorId } });
+        if (oldDoctor)
+          await notifyBooking(
+            { ...moved, ...previous, doctor: oldDoctor, patient: moved.patient, service: moved.service },
+            "cancelled",
+          );
+        await notifyBooking(moved, "created");
+      }
       result = moved;
     } else if (resource === "appointments") {
       permit(user, resource, staff);
@@ -1682,6 +1709,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
             throw new ApiError(409, "Цаг давхцсан эсвэл өнгөрсөн байна.");
         }
         await tx.appointment.update({ where: { id }, data });
+        return a;
+      }).then(async (before) => {
+        // Tell the doctor when someone else cancels their appointment.
+        if (
+          data.status === "CANCELLED" &&
+          before.status !== "CANCELLED" &&
+          !(user.role === "DOCTOR" && before.doctorId === user.doctor?.id)
+        )
+          await notifyAppointment(id, "cancelled");
       });
     } else if (resource === "payments") {
       permit(user, resource, ["ADMIN"]);
@@ -1751,6 +1787,10 @@ export async function DELETE(req: Request, ctx: Ctx) {
       // cancelled so the history stays intact.
       permit(user, resource, ["ADMIN", "RECEPTION"]);
       if (!id) throw new ApiError(400, "ID шаардлагатай.");
+      const snapshot = await db.appointment.findUnique({
+        where: { id },
+        include: { doctor: true, service: true, patient: true },
+      });
       await db.$transaction(async (tx) => {
         const current = await tx.appointment.findUniqueOrThrow({
           where: { id },
@@ -1769,6 +1809,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
           );
         await tx.appointment.delete({ where: { id } });
       });
+      if (snapshot) await notifyBooking(snapshot, "cancelled").catch(() => undefined);
       await audit(user, "DELETE", "appointments", id);
       return json({ ok: true });
     }
