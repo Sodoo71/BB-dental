@@ -3,7 +3,7 @@
 import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Stethoscope, ChevronDown, ChevronUp, Sparkles, Shield, HeartHandshake } from "lucide-react";
+import { ArrowRight, Stethoscope, ChevronDown, ChevronUp } from "lucide-react";
 import { Feedback, useResource, type Entity } from "../erp/ui";
 import ServiceBrowser from "./service-browser";
 import { money } from "@/lib/domain";

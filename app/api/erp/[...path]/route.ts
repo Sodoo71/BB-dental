@@ -26,7 +26,6 @@ import {
   weekSchema,
   submitWeekAsRequests,
 } from "@/lib/schedule-actions";
-import { ensureWorkCoverage } from "@/lib/work-schedule-server";
 import { createHash, randomBytes } from "node:crypto";
 import {
   telegramConfig,
@@ -39,7 +38,6 @@ import {
   webhookSecret,
 } from "@/lib/telegram";
 import {
-  publicSettingKeys,
   editableSettingKeys,
   settingValue,
   clinicBatchSchema,

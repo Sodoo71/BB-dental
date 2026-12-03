@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { currentUser } from "@/lib/auth";
 import { ErpShell } from "./shell";
 import LoginRedirect from "./login-redirect";
-import "./doctor-home.css";
+import "./roles/doctor/doctor-home.css";
 async function Protected({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
   if (!user) return <LoginRedirect />;
