@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { db } from "./db";
 import { ApiError, ensureDatabase } from "./http";
 import type { Role } from "./domain";
+import { moduleAccess } from "./permissions";
 export const COOKIE = "bb_session";
 export const digest = (token: string) =>
   createHash("sha256").update(token).digest("hex");
@@ -14,6 +15,7 @@ const userSelect = {
   active: true,
   approvalStatus: true,
   doctor: { select: { id: true, imageUrl: true, active: true } },
+  moduleOverrides: { select: { module: true, enabled: true } },
 } as const;
 export async function currentUser() {
   const token = (await cookies()).get(COOKIE)?.value;
@@ -31,8 +33,14 @@ export async function currentUser() {
   )
     return null;
   // An inactive Doctor record grants no doctor abilities (scope falls to none).
-  const { doctor, ...user } = session.user;
-  return { ...user, doctor: doctor?.active ? doctor : null };
+  // Module overrides are read on every request, so permission changes apply
+  // from the user's next request.
+  const { doctor, moduleOverrides, ...user } = session.user;
+  return {
+    ...user,
+    doctor: doctor?.active ? doctor : null,
+    ...moduleAccess(user.role, moduleOverrides),
+  };
 }
 export type Actor = NonNullable<Awaited<ReturnType<typeof currentUser>>>;
 export async function requireUser(roles?: readonly Role[]) {

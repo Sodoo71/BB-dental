@@ -9,6 +9,7 @@ import { defaultMethodIds } from "./payment-methods";
 import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
 import { earliestAvailability } from "./availability-suggestions";
+import { apiModules } from "./modules";
 import {
   byAllocationIndex,
   invoiceAddItemsSchema,
@@ -63,8 +64,14 @@ async function priceInvoiceItems(
 }
 /** Reception work: RECEPTION, and ADMIN (who may cover the front desk). */
 export const RECEPTION_ROLES = ["RECEPTION", "ADMIN"] as const;
-export function receptionOnly(actor: Pick<Actor, "role">) {
-  if (!(RECEPTION_ROLES as readonly string[]).includes(actor.role))
+export function receptionOnly(
+  actor: Pick<Actor, "role" | "extraModules">,
+  resource: string,
+) {
+  if (
+    !(RECEPTION_ROLES as readonly string[]).includes(actor.role) &&
+    !apiModules("reception", resource).some((m) => actor.extraModules.includes(m))
+  )
     throw new ApiError(403, "Зөвхөн ресепшн хандах эрхтэй.");
 }
 const invoiceInclude = {
@@ -110,7 +117,7 @@ export async function receptionAction(
   action: string,
   input: unknown,
 ) {
-  receptionOnly(actor);
+  receptionOnly(actor, action);
   if (action === "check-in") {
     const d = z
       .object({
@@ -550,7 +557,7 @@ export async function receptionData(
   resource: string,
   q: URLSearchParams,
 ) {
-  receptionOnly(actor);
+  receptionOnly(actor, resource);
   const date = dateSchema.parse(q.get("date") || today());
   const from = dateSchema.parse(q.get("from") || date);
   const to = dateSchema.parse(q.get("to") || from);

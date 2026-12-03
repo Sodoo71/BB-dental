@@ -35,6 +35,7 @@ import {
   type Field,
 } from "./ui";
 import { employeeFields } from "./employee-fields";
+import ModulePermissions from "./module-permissions";
 const roles = Object.entries(roleNames).map(([value, label]) => ({
   value,
   label,
@@ -59,7 +60,7 @@ export default function Employees() {
     [filter, setFilter] = useState("all"),
     [view, setView] = useState("grid");
   const [modal, setModal] = useState<{
-    mode: "create" | "edit" | "role" | "review";
+    mode: "create" | "edit" | "role" | "review" | "modules";
     user?: Entity;
   } | null>(null);
   const [link, setLink] = useState(""),
@@ -384,6 +385,16 @@ export default function Employees() {
                     <Pencil size={14} />
                     Мэдээлэл засах
                   </button>
+                  {user.approvalStatus !== "PENDING" && (
+                    <button
+                      className="erp-secondary"
+                      aria-label={`Модулийн эрх · ${user.name}`}
+                      onClick={() => setModal({ mode: "modules", user })}
+                    >
+                      <ShieldCheck size={14} />
+                      Модулийн эрх
+                    </button>
+                  )}
                   {user.approvalStatus === "PENDING" ? (
                     <button
                       className="erp-primary"
@@ -424,7 +435,9 @@ export default function Employees() {
                 ? "Бүртгэл хянах"
                 : modal.mode === "role"
                   ? "Ажилтны эрх солих"
-                  : "Ажилтны мэдээлэл"
+                  : modal.mode === "modules"
+                    ? `Модулийн эрх · ${modal.user?.name || ""}`
+                    : "Ажилтны мэдээлэл"
           }
           onClose={() => setModal(null)}
         >
@@ -439,6 +452,9 @@ export default function Employees() {
               </p>
             </div>
           )}
+          {modal.mode === "modules" && modal.user?.id ? (
+            <ModulePermissions userId={modal.user.id} />
+          ) : (
           <EntityForm
             fields={modalFields}
             initial={
@@ -493,6 +509,7 @@ export default function Employees() {
               setMessage("Ажилтны мэдээлэл шинэчлэгдлээ.");
             }}
           />
+          )}
         </Modal>
       )}
       {link && (

@@ -6313,3 +6313,64 @@ body:has(.auth-portal) .theme-switcher {
   padding-left: 18px;
   font-size: 13px;
 }
+
+/* Per-user module permissions */
+.module-permissions header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.module-permissions h3 {
+  margin: 0;
+}
+.module-permissions-hint {
+  color: #64748b;
+  font-size: 13px;
+}
+.module-permissions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.module-permissions li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--erp-border, #e2e8f0);
+  border-radius: 12px;
+}
+.module-permissions li.is-changed {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+.module-permissions label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  flex: 1 1 260px;
+}
+.module-permissions label input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.module-permissions label span {
+  display: grid;
+}
+.module-permissions small {
+  color: #64748b;
+}
+.module-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

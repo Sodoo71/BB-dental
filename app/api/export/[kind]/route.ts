@@ -37,7 +37,20 @@ export async function GET(
   return safe(async () => {
     const user = await requireUser();
     const { kind } = await ctx.params;
-    if (user.role === "RECEPTION")
+    // Each export belongs to a module; a switched-off module blocks it.
+    const exportModule: Record<string, string> = {
+      data: "settings",
+      tariff: "services",
+      patient: "patients",
+      document: "documents",
+      excel: "reports",
+      pdf: "reports",
+    };
+    const moduleKey = exportModule[kind];
+    if (moduleKey && !user.modules.includes(moduleKey))
+      throw new ApiError(403, "Энэ модуль таны эрхэд нээгдээгүй байна.");
+    const granted = Boolean(moduleKey && user.extraModules.includes(moduleKey));
+    if (user.role === "RECEPTION" && !granted)
       throw new ApiError(
         403,
         "Ресепшний баримт, тайлангийн хэсгийг ашиглана уу.",
@@ -207,7 +220,8 @@ export async function GET(
       await audit(user, "EXPORT", "document", id);
       return download(bytes, "application/pdf", "document.pdf");
     }
-    if (user.role !== "ADMIN") throw new ApiError(403, "Тайлангийн эрхгүй.");
+    if (user.role !== "ADMIN" && !granted)
+      throw new ApiError(403, "Тайлангийн эрхгүй.");
     const report = await reportData(q);
     const reportTitle =
       (await db.setting.findUnique({ where: { key: "reportTitle" } }))?.value ||

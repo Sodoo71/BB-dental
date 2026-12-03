@@ -67,7 +67,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Цаг товлох, баталгаажуулах, шилжүүлэх, цуцлах.",
     defaultRoles: ["ADMIN", "RECEPTION"],
     sections: ["appointments"],
-    erp: ["appointments", "reschedule", "availability", "appointment-notes"],
+    erp: ["appointments", "reschedule", "availability", "appointment-reminder"],
     reception: [],
   },
   {
@@ -85,7 +85,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Өвчтөн хайх, бүртгэх, карт, тэмдэглэл.",
     defaultRoles: ["ADMIN", "DOCTOR", "RECEPTION"],
     sections: ["patients"],
-    erp: ["patients", "patient-notes", "transfers"],
+    erp: ["patients", "patient-notes", "transfers", "transfer-options"],
     reception: ["patient-archive"],
   },
   {
@@ -142,7 +142,15 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Долоо хоногийн ажлын цаг, чөлөөний хүсэлт.",
     defaultRoles: ["ADMIN", "DOCTOR"],
     sections: ["schedules", "leaves"],
-    erp: ["schedules", "leaves", "schedule-week", "leave-review", "schedule-policy"],
+    erp: [
+      "schedules",
+      "leaves",
+      "schedule-week",
+      "leave-review",
+      "my-week",
+      "nurse-shifts",
+      "roster",
+    ],
     reception: [],
   },
   {
@@ -160,7 +168,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Эмчийн профайл, нийтийн хуудсанд харагдах байдал.",
     defaultRoles: ["ADMIN"],
     sections: ["doctors"],
-    erp: ["doctors"],
+    erp: ["doctors", "doctor-detail"],
     reception: [],
   },
   {
@@ -205,7 +213,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Ажилтан нэмэх, засах, бүртгэл зөвшөөрөх.",
     defaultRoles: ["ADMIN"],
     sections: ["users"],
-    erp: ["users", "user-approval", "user-modules"],
+    erp: ["users", "user-approval", "user-modules", "user-password-reset"],
     reception: [],
   },
   {
@@ -214,7 +222,13 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Эмнэлгийн тохиргоо, Telegram, систем, аудит.",
     defaultRoles: ["ADMIN"],
     sections: ["settings", "audit"],
-    erp: ["settings", "audit", "telegram", "nurse-shifts"],
+    erp: [
+      "settings",
+      "audit",
+      "system-status",
+      "telegram-settings",
+      "telegram-test",
+    ],
     reception: [],
   },
 ];

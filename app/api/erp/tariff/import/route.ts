@@ -1,6 +1,7 @@
 import { requireUser, audit } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ApiError, json, safe, sameOrigin } from "@/lib/http";
+import { permitRoles, requireApiModule } from "@/lib/permissions";
 import {
   TARIFF_MAX_BYTES,
   TARIFF_MAX_ROWS,
@@ -21,7 +22,9 @@ function cellValue(value: ExcelJS.CellValue): unknown {
 export async function POST(req: Request) {
   return safe(async () => {
     sameOrigin(req);
-    const user = await requireUser(["ADMIN"]);
+    const user = await requireUser();
+    requireApiModule(user, "erp", "services");
+    permitRoles(user, ["ADMIN"], "erp", "services");
 
     const declared = Number(req.headers.get("content-length") || 0);
     if (declared > TARIFF_MAX_BYTES + 64 * 1024)

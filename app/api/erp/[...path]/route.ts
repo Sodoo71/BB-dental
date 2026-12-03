@@ -2,6 +2,17 @@ import { autoConsumeTreatmentBOM } from "@/lib/bom";
 import { schedulePolicy, scheduleLockDays } from "@/lib/schedule-policy";
 import { appointmentDuration, serviceLabel } from "@/lib/booking-rules";
 import { syncDoctorLink } from "@/lib/staff-roles";
+import { MODULES, effectiveModules } from "@/lib/modules";
+import {
+  moduleMatrix,
+  moduleOverrideSchema,
+  overrideChangeError,
+} from "@/lib/module-overrides";
+import {
+  grantedByOverride,
+  permitRoles,
+  requireApiModule,
+} from "@/lib/permissions";
 import {
   canDeleteAppointment,
   doctorStatusTransitions,
@@ -72,9 +83,12 @@ import { reportData } from "@/lib/reports";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 const staff = ["ADMIN", "RECEPTION"] as const;
-function permit(user: Actor, roles: readonly string[]) {
-  if (!roles.includes(user.role))
-    throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
+/**
+ * Role check for a resource. An admin's explicit module grant (per-user
+ * override beyond the role defaults) also satisfies it; see lib/permissions.
+ */
+function permit(user: Actor, resource: string, roles: readonly string[]) {
+  permitRoles(user, roles, "erp", resource);
 }
 function ownDoctor(user: Actor, id: string) {
   if (user.role === "DOCTOR" && user.doctor?.id !== id)
@@ -109,7 +123,8 @@ export async function GET(req: Request, ctx: Ctx) {
   return safe(async () => {
     const user = await requireUser();
     const [resource, id] = (await ctx.params).path;
-    if (user.role === "RECEPTION" && !["options", "availability", "appointments", "patients"].includes(resource))
+    requireApiModule(user, "erp", resource);
+    if (user.role === "RECEPTION" && !["options", "availability", "appointments", "patients"].includes(resource) && !grantedByOverride(user, "erp", resource))
       throw new ApiError(403, "Ресепшний ажлын хэсгийг ашиглана уу.");
     const q = new URL(req.url).searchParams;
     const search = (q.get("q") || "").slice(0, 100);
@@ -131,7 +146,7 @@ export async function GET(req: Request, ctx: Ctx) {
       date = { gte: from, lte: to };
     }
     if (resource === "doctor-detail") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const doctorId = z.string().uuid().parse(id);
       const page = z.coerce
         .number()
@@ -182,7 +197,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "system-status") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       await rateLimit(`system-status:${user.id}`, 30, 3600);
       const start = performance.now();
       await db.$queryRaw`SELECT 1`;
@@ -301,7 +316,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "transfer-options") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       return json({
         items: await db.doctor.findMany({
           where: {
@@ -395,7 +410,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "reports") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json(await reportData(q));
     }
     if (resource === "appointments") {
@@ -520,7 +535,7 @@ export async function GET(req: Request, ctx: Ctx) {
     }
     if (resource === "services-admin") {
       // Full service list for the admin manager (incl. hidden services).
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const items = await db.service.findMany({
         orderBy: [{ sortOrder: "asc" }, { category: "asc" }, { name: "asc" }],
         take: 1000,
@@ -620,7 +635,7 @@ export async function GET(req: Request, ctx: Ctx) {
         }),
       });
     if (resource === "payments") {
-      permit(user, staff);
+      permit(user, resource, staff);
       const where: Prisma.PaymentWhereInput = {
         date,
         ...(search
@@ -649,7 +664,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "expenses") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json({
         items: await db.expense.findMany({
           where: { date },
@@ -660,7 +675,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "inventory") {
-      permit(user, ["ADMIN", "RECEPTION"]);
+      permit(user, resource, ["ADMIN", "RECEPTION"]);
       return json({
         items: await db.inventoryItem.findMany({
           where: {
@@ -694,8 +709,26 @@ export async function GET(req: Request, ctx: Ctx) {
           skip,
         }),
       });
+    if (resource === "user-modules") {
+      // Managing permissions is reserved to real admins (no override).
+      if (user.role !== "ADMIN") throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
+      if (!id) throw new ApiError(400, "Ажилтан сонгоно уу.");
+      const target = await db.user.findUniqueOrThrow({
+        where: { id },
+        select: {
+          id: true,
+          role: true,
+          moduleOverrides: { select: { module: true, enabled: true } },
+        },
+      });
+      return json({
+        userId: target.id,
+        role: target.role,
+        items: moduleMatrix(target.role, target.moduleOverrides),
+      });
+    }
     if (resource === "users") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json({
         items: await db.user.findMany({
           select: userSelect,
@@ -704,11 +737,11 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "telegram-settings") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json(await telegramStatus());
     }
     if (resource === "settings") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json({
         items: await db.setting.findMany({
           where: { key: { in: [...editableSettingKeys] } },
@@ -716,7 +749,7 @@ export async function GET(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "audit") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       return json({
         items: await db.auditLog.findMany({
           orderBy: { createdAt: "desc" },
@@ -733,7 +766,8 @@ export async function POST(req: Request, ctx: Ctx) {
     sameOrigin(req);
     const user = await requireUser();
     const [resource, id] = (await ctx.params).path;
-    if (user.role === "RECEPTION" && !["appointments", "reschedule", "patients"].includes(resource))
+    requireApiModule(user, "erp", resource);
+    if (user.role === "RECEPTION" && !["appointments", "reschedule", "patients"].includes(resource) && !grantedByOverride(user, "erp", resource))
       throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
     if (
       user.role === "DOCTOR" &&
@@ -744,7 +778,7 @@ export async function POST(req: Request, ctx: Ctx) {
     const input = await body(req);
     if (resource === "services-bulk") {
       // Inline / bulk edits from the admin service manager.
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const { items } = v.serviceBulkSchema.parse(input);
       const updated = await db.$transaction(async (tx) => {
         let count = 0;
@@ -765,6 +799,71 @@ export async function POST(req: Request, ctx: Ctx) {
       await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
       return json({ updated });
     }
+    if (resource === "user-modules") {
+      if (user.role !== "ADMIN") throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
+      if (!id) throw new ApiError(400, "Ажилтан сонгоно уу.");
+      const reset = z.object({ reset: z.literal(true) }).safeParse(input).success;
+      const changes = reset
+        ? MODULES.filter((m) => !m.core).map((m) => ({ module: m.key, enabled: null }))
+        : [moduleOverrideSchema.parse(input)];
+      const items = await db.$transaction(async (tx) => {
+        // Same lock as other staff/role changes.
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('bb-users'))::text AS locked`;
+        const target = await tx.user.findUniqueOrThrow({
+          where: { id },
+          select: { id: true, role: true, active: true, approvalStatus: true },
+        });
+        const admins = await tx.user.findMany({
+          where: { role: "ADMIN", active: true, approvalStatus: "APPROVED", id: { not: id } },
+          select: { moduleOverrides: { select: { module: true, enabled: true } } },
+        });
+        const targetActiveAdmin =
+          target.role === "ADMIN" && target.active && target.approvalStatus === "APPROVED";
+        for (const change of changes) {
+          const error = overrideChangeError({
+            actorId: user.id,
+            targetId: target.id,
+            targetRole: target.role,
+            module: change.module,
+            enabled: change.enabled,
+            targetIsLastActiveAdmin: targetActiveAdmin && admins.length === 0,
+            otherActiveAdminsWithModule: admins.filter((a) =>
+              effectiveModules("ADMIN", a.moduleOverrides).has(change.module as never),
+            ).length,
+          });
+          if (error) throw new ApiError(400, error);
+          if (change.enabled === null)
+            await tx.userModuleOverride.deleteMany({
+              where: { userId: id, module: change.module },
+            });
+          else
+            await tx.userModuleOverride.upsert({
+              where: { userId_module: { userId: id, module: change.module } },
+              create: { userId: id, module: change.module, enabled: change.enabled, updatedById: user.id },
+              update: { enabled: change.enabled, updatedById: user.id },
+            });
+          await tx.auditLog.create({
+            data: {
+              actorId: user.id,
+              action:
+                change.enabled === null
+                  ? `MODULE_RESET:${change.module}`
+                  : `MODULE_${change.enabled ? "ENABLE" : "DISABLE"}:${change.module}`,
+              entity: "users",
+              entityId: id,
+            },
+          });
+        }
+        return moduleMatrix(
+          target.role,
+          await tx.userModuleOverride.findMany({
+            where: { userId: id },
+            select: { module: true, enabled: true },
+          }),
+        );
+      });
+      return json({ userId: id, items });
+    }
     if (resource === "my-week") {
       // A doctor (or an admin who also works as a doctor) submits their own
       // weekly hours as dated requests that follow scheduleLockDays.
@@ -784,13 +883,13 @@ export async function POST(req: Request, ctx: Ctx) {
       return json(result);
     }
     if (resource === "schedule-week") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = weekSchema.parse(input);
       ownDoctor(user, data.doctorId);
       return json(await saveWeek(data, user.id));
     }
     if (resource === "leave-review") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = z
         .object({ status: z.enum(["APPROVED", "REJECTED"]) })
         .parse(input);
@@ -799,7 +898,7 @@ export async function POST(req: Request, ctx: Ctx) {
     }
     let result: { id: string };
     if (resource === "appointment-reminder") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       const appointmentId = z.string().uuid().parse(id);
       const appointment = await db.appointment.findUnique({
         where: { id: appointmentId },
@@ -844,7 +943,7 @@ export async function POST(req: Request, ctx: Ctx) {
       return json({ ok: true });
     }
     if (resource === "nurse-shifts") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = z
         .object({
           name: z.string().trim().min(2).max(100),
@@ -873,7 +972,7 @@ export async function POST(req: Request, ctx: Ctx) {
       return json(shift, 201);
     }
     if (resource === "telegram-settings") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const action = z
         .enum([
           "save",
@@ -1012,7 +1111,7 @@ export async function POST(req: Request, ctx: Ctx) {
       return json({ ok: true });
     }
     if (resource === "user-password-reset") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       if (!id) throw new ApiError(400, "Ажилтан сонгоно уу.");
       await rateLimit(`admin-reset:actor:${user.id}`, 30, 3600);
       await rateLimit(`admin-reset:user:${id}`, 4, 3600);
@@ -1023,7 +1122,7 @@ export async function POST(req: Request, ctx: Ctx) {
       });
     }
     if (resource === "telegram-test") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       if (!id) throw new ApiError(400, "Эмч сонгоно уу.");
       ownDoctor(user, id);
       const doctor = await db.doctor.findUniqueOrThrow({ where: { id } });
@@ -1042,7 +1141,7 @@ export async function POST(req: Request, ctx: Ctx) {
         );
       result = doctor;
     } else if (resource === "user-approval") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       if (!id) throw new ApiError(400, "Ажилтан сонгоно уу.");
       const data = z
         .object({
@@ -1096,7 +1195,7 @@ export async function POST(req: Request, ctx: Ctx) {
         data: { ...data, authorId: user.id },
       });
     } else if (resource === "transfers") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       const data = v.transferSchema.parse(input);
       await patientAccess(user, data.patientId);
       ownDoctor(user, data.sourceDoctorId);
@@ -1138,7 +1237,7 @@ export async function POST(req: Request, ctx: Ctx) {
       );
       result = transfer;
     } else if (resource === "reschedule") {
-      permit(user, ["ADMIN", "RECEPTION", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "RECEPTION", "DOCTOR"]);
       if (!id) throw new ApiError(400, "Захиалгын ID шаардлагатай.");
       const data = z
         .object({
@@ -1211,14 +1310,14 @@ export async function POST(req: Request, ctx: Ctx) {
       await notifyBooking(moved);
       result = moved;
     } else if (resource === "appointments") {
-      permit(user, staff);
+      permit(user, resource, staff);
       const data = staffBookingSchema.parse(input);
       result = await createBooking(data, user.id, { allowScheduleOverride: data.force });
     } else if (resource === "patients") {
-      permit(user, staff);
+      permit(user, resource, staff);
       result = await db.patient.create({ data: user.role === "RECEPTION" ? v.patientSchema.omit({ medicalHistory: true, allergies: true }).parse(input) : v.patientSchema.parse(input) });
     } else if (resource === "services") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.serviceSchema.parse(input);
       if (
         (await db.doctor.count({ where: { id: { in: data.doctorIds } } })) !==
@@ -1229,7 +1328,7 @@ export async function POST(req: Request, ctx: Ctx) {
         data: { ...data, durationConfigured: true },
       });
     } else if (resource === "doctors") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.doctorSchema.parse(input);
       if (data.userId) {
         const linked = await db.user.findFirst({
@@ -1240,7 +1339,7 @@ export async function POST(req: Request, ctx: Ctx) {
       }
       result = await db.doctor.create({ data });
     } else if (resource === "users") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const { password, alsoDoctor, ...data } = v.userSchema.parse(input);
       result = await db.$transaction(async (tx) => {
         const u = await tx.user.create({
@@ -1256,7 +1355,7 @@ export async function POST(req: Request, ctx: Ctx) {
         return u;
       });
     } else if (resource === "schedules") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.scheduleSchema.parse(input);
       ownDoctor(user, data.doctorId);
       result = await db.$transaction(async (tx) => {
@@ -1291,10 +1390,10 @@ export async function POST(req: Request, ctx: Ctx) {
         });
       });
     } else if (resource === "leaves") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       result = await saveLeave(input, user);
     } else if (resource === "treatments") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       const data = v.treatmentSchema.parse(input);
       ownDoctor(user, data.doctorId);
       await patientAccess(user, data.patientId);
@@ -1317,7 +1416,7 @@ export async function POST(req: Request, ctx: Ctx) {
       void autoConsumeTreatmentBOM(result.id, data.serviceId, user.id);
     } else if (resource === "payments") {
       if (user.role === "RECEPTION") throw new ApiError(403, "Касс / POS хэсгээр нэхэмжлэхийн төлбөр бүртгэнэ үү.");
-      permit(user, staff);
+      permit(user, resource, staff);
       const data = v.paymentSchema.parse(input);
       if (data.appointmentId) {
         const a = await db.appointment.findUnique({
@@ -1330,17 +1429,17 @@ export async function POST(req: Request, ctx: Ctx) {
         data: { ...data, createdById: user.id },
       });
     } else if (resource === "expenses") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       result = await db.expense.create({
         data: { ...v.expenseSchema.parse(input), createdById: user.id },
       });
     } else if (resource === "inventory") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       result = await db.inventoryItem.create({
         data: v.inventorySchema.parse(input),
       });
     } else if (resource === "movements") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.movementSchema.parse(input);
       result = await db.$transaction(async (tx) => {
         const updated = await tx.inventoryItem.updateMany({
@@ -1380,12 +1479,13 @@ export async function PATCH(req: Request, ctx: Ctx) {
     sameOrigin(req);
     const user = await requireUser();
     const [resource, id] = (await ctx.params).path;
-    if (user.role === "RECEPTION" && !["appointments", "patients"].includes(resource))
+    requireApiModule(user, "erp", resource);
+    if (user.role === "RECEPTION" && !["appointments", "patients"].includes(resource) && !grantedByOverride(user, "erp", resource))
       throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
     if (!id) throw new ApiError(400, "ID шаардлагатай.");
     const input = await body(req);
     if (resource === "services") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.serviceSchema.parse(input);
       if (
         (await db.doctor.count({ where: { id: { in: data.doctorIds } } })) !==
@@ -1398,7 +1498,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         data: { ...data, durationConfigured: true },
       });
     } else if (resource === "doctors") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.doctorSchema.omit({ userId: true }).parse(input);
       await db.$transaction(async (tx) => {
         const current = await tx.doctor.findUniqueOrThrow({
@@ -1424,19 +1524,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
           });
       });
     } else if (resource === "patients") {
-      permit(user, staff);
+      permit(user, resource, staff);
       await db.patient.update({
         where: { id },
         data: user.role === "RECEPTION" ? v.patientSchema.omit({ medicalHistory: true, allergies: true }).parse(input) : v.patientSchema.parse(input),
       });
     } else if (resource === "inventory") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       await db.inventoryItem.update({
         where: { id },
         data: v.inventorySchema.parse(input),
       });
     } else if (resource === "users") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.userSchema
         .omit({ password: true })
         .extend({ password: v.passwordSchema.optional() })
@@ -1487,7 +1587,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         await tx.session.deleteMany({ where: { userId: id } });
       });
     } else if (resource === "schedules") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const data = v.scheduleSchema.parse(input);
       ownDoctor(user, data.doctorId);
       await db.$transaction(async (tx) => {
@@ -1519,7 +1619,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         await tx.schedule.update({ where: { id }, data });
       });
     } else if (resource === "leaves") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       await saveLeave(input, user, id);
     } else if (resource === "appointments") {
       const data = z
@@ -1567,7 +1667,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         await tx.appointment.update({ where: { id }, data });
       });
     } else if (resource === "payments") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       const { reason } = z
         .object({ reason: z.string().trim().min(3).max(500) })
         .parse(input);
@@ -1576,7 +1676,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         data: { voidedAt: new Date(), voidReason: reason },
       });
     } else if (resource === "settings") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       if (id === "clinic") {
         const data = clinicBatchSchema.parse(input);
         const writes = Object.entries(data)
@@ -1607,13 +1707,13 @@ export async function PATCH(req: Request, ctx: Ctx) {
         });
       }
     } else if (resource === "treatments") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       await db.treatment.update({
         where: { id },
         data: v.treatmentSchema.parse(input),
       });
     } else if (resource === "expenses") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       await db.expense.update({
         where: { id },
         data: v.expenseSchema.parse(input),
@@ -1628,10 +1728,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
     sameOrigin(req);
     const user = await requireUser();
     const [resource, id] = (await ctx.params).path;
+    requireApiModule(user, "erp", resource);
     if (resource === "appointments") {
       // Only PENDING (unconfirmed) bookings may be deleted; others are
       // cancelled so the history stays intact.
-      permit(user, ["ADMIN", "RECEPTION"]);
+      permit(user, resource, ["ADMIN", "RECEPTION"]);
       if (!id) throw new ApiError(400, "ID шаардлагатай.");
       await db.$transaction(async (tx) => {
         const current = await tx.appointment.findUniqueOrThrow({
@@ -1654,22 +1755,22 @@ export async function DELETE(req: Request, ctx: Ctx) {
       await audit(user, "DELETE", "appointments", id);
       return json({ ok: true });
     }
-    if (user.role === "RECEPTION") throw new ApiError(403, "Ресепшн бүртгэлийг устгах эрхгүй.");
+    if (user.role === "RECEPTION" && !grantedByOverride(user, "erp", resource)) throw new ApiError(403, "Ресепшн бүртгэлийг устгах эрхгүй.");
     if (resource === "nurse-shifts") {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       await db.nurseShift.delete({ where: { id } });
       await audit(user, "DELETE", "nurse-shifts", id);
       return json({ ok: true });
     }
     if (!id) throw new ApiError(400, "ID шаардлагатай.");
     if (resource === "leaves") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       const result = await removeLeave(id, user);
       await audit(user, "DELETE_REQUEST", "leaves", id);
       return json(result);
     }
     if (resource === "schedules" || resource === "leaves") {
-      permit(user, ["ADMIN", "DOCTOR"]);
+      permit(user, resource, ["ADMIN", "DOCTOR"]);
       await db.$transaction(async (tx) => {
         const item =
           resource === "schedules"
@@ -1678,7 +1779,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
         ownDoctor(user, item.doctorId);
         await doctorLock(tx, item.doctorId);
         if (resource === "schedules") {
-          permit(user, ["ADMIN"]);
+          permit(user, resource, ["ADMIN"]);
           const weekday = (item as { weekday: number }).weekday;
           const appts = await tx.appointment.findMany({
             where: {
@@ -1700,7 +1801,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
         }
       });
     } else {
-      permit(user, ["ADMIN"]);
+      permit(user, resource, ["ADMIN"]);
       if (resource === "services")
         await db.service.update({ where: { id }, data: { active: false } });
       else if (resource === "doctors")

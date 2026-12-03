@@ -51,7 +51,21 @@ model User {
   active         Boolean         @default(true)
   doctor         Doctor?
   sessions       Session[]
+  moduleOverrides UserModuleOverride[]
   createdAt      DateTime        @default(now())
+}
+
+/// Per-user module permission override (effective = role default + override).
+model UserModuleOverride {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  module      String
+  enabled     Boolean
+  updatedById String?
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@unique([userId, module])
 }
 
 model Session {
