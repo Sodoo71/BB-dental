@@ -80,6 +80,7 @@ import {
 import * as v from "@/lib/validation";
 import { reportData } from "@/lib/reports";
 import { adminDashboard } from "@/lib/admin-dashboard";
+import { allowedNavMode, navMetrics } from "@/lib/nav-metrics";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 const staff = ["ADMIN", "RECEPTION"] as const;
@@ -124,7 +125,9 @@ export async function GET(req: Request, ctx: Ctx) {
     const user = await requireUser();
     const [resource, id] = (await ctx.params).path;
     requireApiModule(user, "erp", resource);
-    if (user.role === "RECEPTION" && !["options", "availability", "appointments", "patients"].includes(resource) && !grantedByOverride(user, "erp", resource))
+    // Reception reads the work-schedule calendar (roster/schedules/leaves) but
+    // never writes it; write handlers keep their ADMIN/doctor checks.
+    if (user.role === "RECEPTION" && !["options", "availability", "appointments", "patients", "roster", "schedules", "leaves", "nav-metrics", "dashboard", "schedule-policy"].includes(resource) && !grantedByOverride(user, "erp", resource))
       throw new ApiError(403, "Ресепшний ажлын хэсгийг ашиглана уу.");
     const q = new URL(req.url).searchParams;
     const search = (q.get("q") || "").slice(0, 100);
@@ -344,6 +347,12 @@ export async function GET(req: Request, ctx: Ctx) {
           select: { id: true, name: true, specialty: true },
         }),
       });
+    if (resource === "nav-metrics") {
+      // Navigation badges for the user's workspace (admins may request the
+      // doctor/reception view they are covering).
+      const mode = allowedNavMode(user.role, q.get("mode"), Boolean(user.doctor));
+      return json({ mode, metrics: await navMetrics(user, mode) });
+    }
     if (resource === "admin-dashboard") {
       permit(user, resource, ["ADMIN"]);
       return json(await adminDashboard());

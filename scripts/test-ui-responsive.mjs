@@ -9,7 +9,7 @@ const output = process.env.UI_QA_OUTPUT || "/private/tmp/bb-ui-refactor";
 fs.mkdirSync(output, { recursive: true });
 const slice = process.env.UI_QA_SLICE || "all";
 // Required breakpoints: phone, tablet, desktop.
-const widths = [360, 768, 1280];
+const widths = [360, 390, 768, 1280];
 const nav = `import React from 'react';export const go=url=>{window.__auditPath=url;window.dispatchEvent(new Event('audit-route'))};export function usePathname(){return React.useSyncExternalStore(cb=>{window.addEventListener('audit-route',cb);return()=>window.removeEventListener('audit-route',cb)},()=>window.__auditPath||'/erp')}export function useParams(){const path=usePathname();return React.useMemo(()=>({section:path.split('?')[0].split('/').slice(2)}),[path])}export function useSearchParams(){const path=usePathname();return React.useMemo(()=>new URLSearchParams(path.split('?')[1]),[path])}export function useRouter(){return{push:go,refresh(){}}}export const notFound=()=>{throw Error('not found')};`;
 const link = `import React from 'react';import{go}from'next/navigation';export default function Link({href,onClick,children,...props}){return <a {...props} href={href} onClick={e=>{onClick?.(e);if(!e.defaultPrevented&&!props.target){e.preventDefault();go(href)}}}>{children}</a>}`;
 const img = `import React from'react';export default function Image({fill,unoptimized,priority,preload,...props}){return <img {...props}/>} `;
@@ -777,7 +777,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
   await p.getByRole("button", { name: "Шинээр нэмэх", exact: true }).click();
   await p.getByRole("dialog").waitFor();
   results.dialogs.push(
-    await p.locator("dialog").evaluate((e) => ({
+    await p.locator("dialog[open]").evaluate((e) => ({
       label: e.getAttribute("aria-label"),
       labelledby: e.getAttribute("aria-labelledby"),
       width: e.getBoundingClientRect().width,
@@ -791,20 +791,24 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
   results.interactions = [];
   await expect(p.locator(".erp-skeleton")).toHaveCount(0);
   await p.screenshot({ path: output + "/erp-mobile.png" });
-  await expect(p.locator(".erp-sidebar")).toHaveAttribute("inert", "");
-  const opener = p.getByRole("button", { name: "Цэс нээх", exact: true });
+  // Mobile: bottom tab bar (4 tabs + «Бусад»), «Бусад» opens a bottom sheet
+  // with focus inside; Escape closes it and focus returns to the opener.
+  const tabBar = p.getByRole("navigation", { name: "Үндсэн цэс" });
+  await expect(tabBar).toBeVisible();
+  await expect(tabBar.locator("a, button")).toHaveCount(5);
+  await expect(p.locator(".erp-sidebar")).toBeHidden();
+  const opener = tabBar.getByRole("button", { name: "Бусад" });
   await opener.click();
-  await expect(p.locator(".erp-main")).toHaveAttribute("inert", "");
-  await expect(p.locator(".erp-sidebar")).toHaveAttribute("aria-modal", "true");
-  await p.keyboard.press("Shift+Tab");
-  if (
-    !(await p.evaluate(() => !!document.activeElement.closest(".erp-sidebar")))
-  )
-    throw Error("Focus escaped mobile drawer");
+  const sheet = p.getByRole("dialog", { name: "Бусад" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radiogroup", { name: "Ажлын горим" })).toBeVisible();
+  if (!(await p.evaluate(() => !!document.activeElement?.closest("dialog[open]"))))
+    throw Error("Focus is not inside the sheet");
   await p.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
   await expect(opener).toBeFocused();
   results.interactions.push(
-    "Mobile closed inert, open focus containment, Escape and focus return",
+    "Mobile tab bar, «Бусад» sheet focus containment, Escape and focus return",
   );
   await p.evaluate(() => {
     window.__auditNavigate("/erp/appointments");

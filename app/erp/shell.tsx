@@ -12,13 +12,6 @@ import { ClinicLogo } from "../components/clinic-branding";
 import UserAvatar from "../components/user-avatar";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  CalendarDays,
-  Users,
-  Stethoscope,
-  CreditCard,
-  Package,
-  Settings2,
   LogOut,
   Search,
   Menu,
@@ -28,23 +21,16 @@ import {
   ArrowUpRight,
   Bell,
   BellRing,
-  ListOrdered,
-  Wallet,
   Activity,
-  CalendarClock,
-  ClipboardList,
-  FileChartColumn,
   UserRound,
-  type LucideIcon,
 } from "lucide-react";
 import { roleNames, type Role } from "@/lib/domain";
 import { modeRole, type WorkspaceMode } from "@/lib/workspace-mode";
-import {
-  MODULES,
-  canVisitSectionWith,
-  roleDefaultModules,
-  sectionModule,
-} from "@/lib/modules";
+import { navigationModel, type BadgeKey, type NavItem } from "@/lib/navigation";
+import BottomTabBar, { navHref } from "./shared/bottom-tab-bar";
+import BottomSheet from "./shared/bottom-sheet";
+import { navIcons } from "./shared/nav-icons";
+import { canVisitSectionWith } from "@/lib/modules";
 import { playIntercomChime } from "@/lib/sound";
 import type { IntercomSignal } from "../api/erp/intercom/route";
 import { CommandPalette } from "../components/command-palette";
@@ -82,27 +68,6 @@ function setStoredMode(mode: WorkspaceMode) {
   window.localStorage.setItem(MODE_KEY, mode);
   modeListeners.forEach((cb) => cb());
 }
-type SidebarMetricKey =
-  | "arrived"
-  | "waiting"
-  | "receivables"
-  | "receivablesAmount"
-  | "cashDiscrepancies"
-  | "lowStock";
-type NavigationItem = {
-  id: string;
-  label: string;
-  hint?: string;
-  icon: LucideIcon;
-  metric?: SidebarMetricKey;
-  badgeText?: string;
-};
-type NavigationGroup = {
-  section: string;
-  items: NavigationItem[];
-};
-type SidebarMetrics = Partial<Record<SidebarMetricKey, number>>;
-
 const UserContext = createContext<SessionUser | null>(null);
 export function useUser() {
   const user = useContext(UserContext);
@@ -110,175 +75,6 @@ export function useUser() {
   return user;
 }
 
-const DOCTOR_NAVIGATION: NavigationGroup[] = [
-  {
-    section: "КЛИНИК · ЭМЧИЙН АЖЛЫН УРСГАЛ",
-    items: [
-      {
-        id: "dashboard",
-        label: "Хяналтын самбар",
-        hint: "Өдрийн үзлэг",
-        icon: LayoutDashboard,
-        metric: "arrived",
-      },
-      {
-        id: "calendar",
-        label: "Миний хуанли",
-        hint: "7 хоног · сар",
-        icon: CalendarDays,
-      },
-      {
-        id: "patients",
-        label: "Өвчтөний карт & Одонтограм",
-        hint: "Карт · шүдний зураг",
-        icon: Users,
-      },
-      {
-        id: "treatments",
-        label: "Эмчилгээ бүртгэх",
-        hint: "Бэлэн эмчилгээний загвар",
-        icon: Stethoscope,
-        badgeText: "4",
-      },
-      {
-        id: "schedules",
-        label: "Ажлын цаг & Чөлөө",
-        hint: "Хуваарь · хүсэлт",
-        icon: Clock3,
-      },
-    ],
-  },
-];
-
-const RECEPTION_NAVIGATION: NavigationGroup[] = [
-  {
-    section: "УГТАЛТ · ДАРААЛАЛ · ТӨЛБӨР",
-    items: [
-      {
-        id: "dashboard",
-        label: "Хяналтын самбар",
-        hint: "Өдрийн хүлээн авалт",
-        icon: LayoutDashboard,
-      },
-      {
-        id: "appointments",
-        label: "Цаг захиалга",
-        hint: "Цаг товлох · баталгаажуулах",
-        icon: CalendarClock,
-      },
-      {
-        id: "queue",
-        label: "Өдрийн дараалал",
-        hint: "Ирсэн өвчтөн",
-        icon: ListOrdered,
-        metric: "waiting",
-      },
-      {
-        id: "patients",
-        label: "Өвчтөний бүртгэл",
-        hint: "Шинэ карт · хайлт",
-        icon: UserRound,
-      },
-      {
-        id: "payments",
-        label: "Нэгдсэн POS & Касс",
-        hint: "Төлбөр · авлага · баримт",
-        icon: CreditCard,
-        metric: "receivables",
-      },
-    ],
-  },
-];
-
-const ADMIN_NAVIGATION: NavigationGroup[] = [
-  {
-    section: "УДИРДЛАГА · САНХҮҮ · АУДИТ",
-    items: [
-      {
-        id: "reports",
-        label: "Тайлан & Аналитик",
-        hint: "Орлого · үйлчилгээ · баг",
-        icon: FileChartColumn,
-      },
-      {
-        id: "calendar",
-        label: "Эмч & Өрөөний хуанли",
-        hint: "Ачаалал · цагийн хуваарь",
-        icon: CalendarDays,
-      },
-      {
-        id: "patients",
-        label: "Нэгдсэн өвчтөний лавлах",
-        hint: "Өвчтөний бүртгэл",
-        icon: Users,
-      },
-      {
-        id: "treatments",
-        label: "Эмчилгээний хяналт",
-        hint: "Үзлэг · эмчилгээний бүртгэл",
-        icon: ClipboardList,
-      },
-      {
-        id: "finance",
-        label: "Санхүү & Кассын аудит",
-        hint: "Ээлжийн зөрүү · төлбөр",
-        icon: Wallet,
-        metric: "cashDiscrepancies",
-      },
-      {
-        id: "inventory",
-        label: "Бараа материал & BOM",
-        hint: "Нөөц · зарцуулалт",
-        icon: Package,
-        metric: "lowStock",
-      },
-      {
-        id: "settings",
-        label: "Тохиргоо & Эрх",
-        hint: "Систем · ажилтны эрх",
-        icon: Settings2,
-      },
-    ],
-  },
-];
-
-export function getRoleNavigation(role: Role): NavigationGroup[] {
-  if (role === "DOCTOR") return DOCTOR_NAVIGATION;
-  if (role === "RECEPTION") return RECEPTION_NAVIGATION;
-  return ADMIN_NAVIGATION;
-}
-
-/**
- * Sidebar = the mode's navigation filtered to enabled modules, plus a group
- * for modules this user has beyond their role defaults (per-user overrides).
- */
-export function navigationFor(user: SessionUser): NavigationGroup[] {
-  const enabled = new Set(user.modules);
-  const groups = getRoleNavigation(user.role)
-    .map((g) => ({
-      ...g,
-      items: g.items.filter((i) => {
-        const key = sectionModule(i.id);
-        return key ? enabled.has(key) : true;
-      }),
-    }))
-    .filter((g) => g.items.length);
-  const shown = new Set(groups.flatMap((g) => g.items.map((i) => sectionModule(i.id))));
-  const defaults = roleDefaultModules(user.actualRole ?? user.role);
-  const extra = MODULES.filter(
-    (m) => enabled.has(m.key) && !defaults.has(m.key) && !shown.has(m.key),
-  ).map((m) => ({
-    id: m.sections[0],
-    label: m.label,
-    hint: m.description,
-    icon: Package,
-  }));
-  return extra.length
-    ? [...groups, { section: "НЭМЭЛТ МОДУЛЬ", items: extra }]
-    : groups;
-}
-
-/** Section access comes from the user's effective modules (lib/modules.ts). */
 export function canVisitSection(user: Pick<SessionUser, "modules">, section: string) {
   return canVisitSectionWith(new Set(user.modules), section);
 }
@@ -288,104 +84,6 @@ function subscribeMobile(callback: () => void) {
   const media = window.matchMedia(mobileQuery);
   media.addEventListener("change", callback);
   return () => media.removeEventListener("change", callback);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function recordsIn(value: unknown): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord);
-}
-
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-function formatSidebarCurrency(value: number): string {
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value)}₮`;
-}
-
-function localDate(): string {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-async function getPayload(url: string, signal: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, { cache: "no-store", signal });
-  if (!response.ok) {
-    throw new Error(`Sidebar-ийн мэдээлэл татахад HTTP ${response.status} алдаа гарлаа.`);
-  }
-  const payload: unknown = await response.json();
-  return payload;
-}
-
-async function loadSidebarMetrics(
-  role: Role,
-  signal: AbortSignal,
-): Promise<SidebarMetrics> {
-  if (role === "DOCTOR") {
-    const payload = await getPayload(
-      `/api/erp/appointments?date=${localDate()}`,
-      signal,
-    );
-    const items = isRecord(payload) ? recordsIn(payload.items) : [];
-    return {
-      arrived: items.filter((item) => item.status === "ARRIVED").length,
-    };
-  }
-
-  if (role === "RECEPTION") {
-    const [queuePayload, receivablesPayload] = await Promise.all([
-      getPayload(`/api/reception/queue?date=${localDate()}`, signal),
-      getPayload("/api/reception/receivables", signal),
-    ]);
-    const queueItems = isRecord(queuePayload)
-      ? recordsIn(queuePayload.items)
-      : [];
-    const receivables = isRecord(receivablesPayload)
-      ? finiteNumber(receivablesPayload.total)
-      : undefined;
-    const balance = isRecord(receivablesPayload)
-      ? finiteNumber(receivablesPayload.balance)
-      : undefined;
-    return {
-      waiting: queueItems.filter((item) =>
-        ["WAITING", "CALLED"].includes(String(item.status)),
-      ).length,
-      ...(receivables === undefined ? {} : { receivables }),
-      ...(balance === undefined ? {} : { receivablesAmount: balance }),
-    };
-  }
-
-  const [reportPayload, inventoryPayload] = await Promise.all([
-    getPayload("/api/erp/dashboard?period=day", signal),
-    getPayload("/api/erp/inventory", signal),
-  ]);
-  const report = isRecord(reportPayload) ? reportPayload : {};
-  const cashSessions = recordsIn(report.cashSessions);
-  const inventoryItems = isRecord(inventoryPayload)
-    ? recordsIn(inventoryPayload.items)
-    : [];
-  const cashDiscrepancies = cashSessions.filter((session) => {
-    const discrepancy = finiteNumber(session.discrepancy);
-    if (discrepancy !== undefined) return discrepancy !== 0;
-    const actual = finiteNumber(session.actualCash);
-    const expected = finiteNumber(session.expectedCash);
-    return actual !== undefined && expected !== undefined && actual !== expected;
-  }).length;
-  const lowStock = inventoryItems.filter((item) => {
-    const quantity = finiteNumber(item.quantity);
-    const minimum = finiteNumber(item.minimum);
-    return quantity !== undefined && minimum !== undefined && minimum > 0 && quantity <= minimum;
-  }).length;
-  return { cashDiscrepancies, lowStock };
 }
 
 export function ErpShell({
@@ -403,11 +101,13 @@ export function ErpShell({
   const uiRole = modeRole(sessionUser.role, mode, Boolean(sessionUser.doctorId));
   const user: SessionUser = { ...sessionUser, role: uiRole, actualRole: sessionUser.role };
   const doctorWorkspace = user.role === "DOCTOR";
-  const roleNavigation = navigationFor(user);
-  const activeTitle = roleNavigation
-    .flatMap((g) => g.items)
-    .find((i) => i.id === active)?.label;
-  const [metrics, setMetrics] = useState<SidebarMetrics>({});
+  const nav = navigationModel(user.role, new Set(user.modules), sessionUser.role);
+  const navItems = [...nav.groups.flatMap((g) => g.items), ...nav.more];
+  const activeTitle = navItems.find((i) => i.id === active)?.label ||
+    (active === "profile" ? "Миний профайл" : undefined);
+  const [metrics, setMetrics] = useState<Partial<Record<BadgeKey, number>>>({});
+  const [sheet, setSheet] = useState<string | null>(null);
+  const moreBadge = nav.more.reduce((n, i) => n + (i.badge ? metrics[i.badge] ?? 0 : 0), 0);
   const [metricsStatus, setMetricsStatus] = useState<
     "loading" | "ready" | "error"
   >("loading");
@@ -457,32 +157,43 @@ export function ErpShell({
 
   const [open, setOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Navigation badges: one endpoint per workspace, refreshed every 60 s and
+  // whenever the tab becomes visible again.
   useEffect(() => {
-    let activeController: AbortController | undefined;
+    let controller: AbortController | undefined;
     let disposed = false;
     const refreshMetrics = async () => {
-      activeController?.abort();
-      const controller = new AbortController();
-      activeController = controller;
+      if (document.visibilityState === "hidden") return;
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
       try {
-        const nextMetrics = await loadSidebarMetrics(user.role, controller.signal);
-        if (disposed || controller.signal.aborted) return;
-        setMetrics(nextMetrics);
+        const response = await fetch(`/api/erp/nav-metrics?mode=${mode}`, {
+          cache: "no-store",
+          signal: current.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = (await response.json()) as { metrics?: Partial<Record<BadgeKey, number>> };
+        if (disposed || current.signal.aborted) return;
+        setMetrics(payload.metrics ?? {});
         setMetricsStatus("ready");
-      } catch (error) {
-        if (disposed || controller.signal.aborted) return;
-        console.error("Sidebar-ийн үзүүлэлт шинэчлэхэд алдаа гарлаа.", error);
+      } catch {
+        if (disposed || current.signal.aborted) return;
         setMetricsStatus("error");
       }
     };
     void refreshMetrics();
     const timer = window.setInterval(() => void refreshMetrics(), 60_000);
+    document.addEventListener("visibilitychange", refreshMetrics);
+    window.addEventListener("focus", refreshMetrics);
     return () => {
       disposed = true;
-      activeController?.abort();
+      controller?.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshMetrics);
+      window.removeEventListener("focus", refreshMetrics);
     };
-  }, [user.role]);
+  }, [mode, user.role]);
 
   const handleLogout = async () => {
     setLogoutError(null);
@@ -700,49 +411,35 @@ export function ErpShell({
             )}
           </div>
           <nav id="erp-navigation" aria-label="Ажлын цэс">
-            {roleNavigation.map((group) => {
-              const items = group.items;
-              return (
-                items.length > 0 && (
-                  <div className="nav-group" key={group.section}>
-                    <span className="nav-section">{group.section}</span>
-                    {items.map((i) => (
-                      <Link
-                        key={i.id}
-                        href={i.id === "dashboard" ? "/erp" : `/erp/${i.id}`}
-                        aria-label={`${i.label}${i.hint ? ` · ${i.hint}` : ""}`}
-                        aria-current={active === i.id ? "page" : undefined}
-                        className={active === i.id ? "active" : ""}
-                        onClick={() => setOpen(false)}
-                      >
-                        <i.icon size={19} />
-                        <span className="nav-item-copy">
-                          <span className="nav-label">{i.label}</span>
-                          {i.id === "payments" &&
-                          user.role === "RECEPTION" &&
-                          metrics.receivablesAmount !== undefined ? (
-                            <span className="nav-hint">
-                              Төлөгдөөгүй авлага · {formatSidebarCurrency(metrics.receivablesAmount)}
-                            </span>
-                          ) : (
-                            i.hint && <span className="nav-hint">{i.hint}</span>
-                          )}
-                        </span>
-                        {i.badgeText && (
-                          <span className="sidebar-badge badge-neutral tabular-nums">{i.badgeText}</span>
-                        )}
-                        {i.metric !== undefined && (metrics[i.metric] ?? 0) > 0 && (
-                          <span className={`sidebar-badge badge-${i.metric} tabular-nums`}>
-                            {metrics[i.metric]}
-                          </span>
-                        )}
-                        {active === i.id && <span className="nav-active-dot" />}
-                      </Link>
-                    ))}
-                  </div>
-                )
-              );
-            })}
+            {nav.groups.map((group) => (
+              <div className="nav-group" key={group.title}>
+                <span className="nav-section">{group.title}</span>
+                {group.items.map((i) => {
+                  const Icon = navIcons[i.icon];
+                  const count = i.badge ? metrics[i.badge] ?? 0 : 0;
+                  return (
+                    <Link
+                      key={i.id}
+                      href={navHref(i.id)}
+                      aria-label={count ? `${i.label} · ${count} анхаарах` : i.label}
+                      title={i.label}
+                      aria-current={active === i.id ? "page" : undefined}
+                      className={active === i.id ? "active" : ""}
+                      onClick={() => setOpen(false)}
+                    >
+                      <Icon size={19} />
+                      <span className="nav-item-copy">
+                        <span className="nav-label">{i.label}</span>
+                      </span>
+                      {count > 0 && (
+                        <span className="sidebar-badge badge-attention tabular-nums">{count}</span>
+                      )}
+                      {active === i.id && <span className="nav-active-dot" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
           <div className="sidebar-bottom">
             <div className="sidebar-status" aria-live="polite">
@@ -806,13 +503,7 @@ export function ErpShell({
             </button>
             <div className="erp-breadcrumb">
               Ажлын орчин <ChevronRight size={14} />
-              <span>
-                {
-                  roleNavigation
-                    .flatMap((g) => g.items)
-                    .find((i) => i.id === active)?.label
-                }
-              </span>
+              <span>{activeTitle}</span>
             </div>
             <div
               className="erp-global-search"
@@ -891,11 +582,172 @@ export function ErpShell({
           </main>
         </div>
       </div>
+      <BottomTabBar
+        tabs={nav.tabs}
+        active={active}
+        metrics={metrics}
+        moreBadge={moreBadge}
+        onSheet={setSheet}
+        onMore={() => setSheet("more")}
+      />
+      {nav.tabs.map((tab) =>
+        tab.kind === "sheet" ? (
+          <BottomSheet key={tab.id} open={sheet === tab.id} title={tab.label} onClose={() => setSheet(null)}>
+            <SheetLinks items={tab.items} active={active} metrics={metrics} onNavigate={() => setSheet(null)} />
+          </BottomSheet>
+        ) : null,
+      )}
+      <BottomSheet open={sheet === "more"} title="Бусад" onClose={() => setSheet(null)}>
+        {isAdmin && (
+          <>
+            <p className="sheet-section-title">Ажлын горим</p>
+            <div className="sheet-segmented" role="radiogroup" aria-label="Ажлын горим">
+              {(
+                [
+                  ["admin", "Админ"],
+                  ["doctor", "Эмч"],
+                  ["reception", "Ресепшн"],
+                ] as const
+              )
+                .filter(([value]) => value !== "doctor" || sessionUser.doctorId)
+                .map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    onClick={() => {
+                      setStoredMode(value);
+                      setSheet(null);
+                      router.push("/erp");
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
+        {nav.more.length > 0 && (
+          <>
+            <p className="sheet-section-title">Цэс</p>
+            <SheetLinks items={nav.more} active={active} metrics={metrics} onNavigate={() => setSheet(null)} />
+          </>
+        )}
+        <p className="sheet-section-title">Миний</p>
+        <ul className="sheet-menu">
+          <li>
+            <Link href="/erp/profile" onClick={() => setSheet(null)} aria-current={active === "profile" ? "page" : undefined}>
+              <UserRound size={20} aria-hidden="true" /> Миний профайл
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={() => { setSheet(null); setPaletteOpen(true); }}>
+              <Search size={20} aria-hidden="true" /> Өвчтөн хайх
+            </button>
+          </li>
+        </ul>
+        <p className="sheet-section-title">Өнгөний горим</p>
+        <ThemeChoice />
+        <ul className="sheet-menu sheet-menu-end">
+          <li>
+            <Link href="/" target="_blank" onClick={() => setSheet(null)}>
+              <ArrowUpRight size={20} aria-hidden="true" /> Эмнэлгийн вебсайт
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={handleLogout}>
+              <LogOut size={20} aria-hidden="true" /> Системээс гарах
+            </button>
+          </li>
+        </ul>
+        {logoutError && <p role="alert" className="erp-alert">{logoutError}</p>}
+      </BottomSheet>
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         role={user.role}
       />
     </UserContext.Provider>
+  );
+}
+
+function SheetLinks({
+  items,
+  active,
+  metrics,
+  onNavigate,
+}: {
+  items: NavItem[];
+  active: string;
+  metrics: Partial<Record<BadgeKey, number>>;
+  onNavigate: () => void;
+}) {
+  return (
+    <ul className="sheet-menu">
+      {items.map((i) => {
+        const Icon = navIcons[i.icon];
+        const count = i.badge ? metrics[i.badge] ?? 0 : 0;
+        return (
+          <li key={i.id}>
+            <Link href={navHref(i.id)} onClick={onNavigate} aria-current={active === i.id ? "page" : undefined}>
+              <Icon size={20} aria-hidden="true" />
+              {i.label}
+              {count > 0 && <span className="sheet-badge">{count}</span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Theme picker for the «Бусад» sheet (same storage as the floating toggle). */
+function ThemeChoice() {
+  const subscribe = (cb: () => void) => {
+    window.addEventListener("bb-theme", cb);
+    window.addEventListener("storage", cb);
+    return () => {
+      window.removeEventListener("bb-theme", cb);
+      window.removeEventListener("storage", cb);
+    };
+  };
+  const theme = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        return localStorage.getItem("bb-theme") || "system";
+      } catch {
+        return "system";
+      }
+    },
+    () => "system",
+  );
+  return (
+    <div className="sheet-segmented" role="radiogroup" aria-label="Өнгөний горим">
+      {(
+        [
+          ["light", "Гэрэлтэй"],
+          ["dark", "Бараан"],
+          ["system", "Төхөөрөмж"],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={theme === value}
+          onClick={() => {
+            try {
+              if (value === "system") localStorage.removeItem("bb-theme");
+              else localStorage.setItem("bb-theme", value);
+            } catch {}
+            window.dispatchEvent(new Event("bb-theme"));
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

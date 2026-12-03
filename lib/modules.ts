@@ -48,7 +48,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Өдрийн тойм, үндсэн үзүүлэлтүүд.",
     defaultRoles: ["ADMIN", "DOCTOR", "RECEPTION"],
     sections: ["dashboard"],
-    erp: ["dashboard", "admin-dashboard", "options", "global-search", "intercom"],
+    erp: ["dashboard", "admin-dashboard", "nav-metrics", "options", "global-search", "intercom"],
     reception: ["dashboard"],
     core: true,
   },
@@ -139,8 +139,8 @@ export const MODULES: readonly ModuleDef[] = [
   {
     key: "schedules",
     label: "Ажлын цаг & Чөлөө",
-    description: "Долоо хоногийн ажлын цаг, чөлөөний хүсэлт.",
-    defaultRoles: ["ADMIN", "DOCTOR"],
+    description: "Долоо хоногийн ажлын цаг, чөлөөний хүсэлт (ресепшн зөвхөн харна).",
+    defaultRoles: ["ADMIN", "DOCTOR", "RECEPTION"],
     sections: ["schedules", "leaves"],
     erp: [
       "schedules",
