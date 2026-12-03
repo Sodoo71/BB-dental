@@ -1,5 +1,6 @@
 import { autoConsumeTreatmentBOM } from "@/lib/bom";
 import { schedulePolicy, scheduleLockDays } from "@/lib/schedule-policy";
+import { appointmentDuration, serviceLabel } from "@/lib/booking-rules";
 import {
   saveLeave,
   removeLeave,
@@ -57,6 +58,7 @@ import {
   availability,
   notifyDoctor,
   notifyBooking,
+  generalAppointmentMinutes,
 } from "@/lib/booking";
 import * as v from "@/lib/validation";
 import { reportData } from "@/lib/reports";
@@ -187,7 +189,8 @@ export async function GET(req: Request, ctx: Ctx) {
       const data = z
         .object({
           doctorId: z.string().uuid(),
-          serviceId: z.string().uuid(),
+          // Empty/omitted = general appointment (generalAppointmentMinutes).
+          serviceId: z.string().uuid().optional().or(z.literal("").transform(() => undefined)),
           date: dateSchema,
           excludeId: z.string().uuid().optional(),
         })
@@ -494,6 +497,18 @@ export async function GET(req: Request, ctx: Ctx) {
         total: await db.patient.count({ where }),
       });
     }
+    if (resource === "services-admin") {
+      // Full service list for the admin manager (incl. hidden services).
+      permit(user, ["ADMIN"]);
+      const items = await db.service.findMany({
+        orderBy: [{ sortOrder: "asc" }, { category: "asc" }, { name: "asc" }],
+        take: 1000,
+      });
+      return json({
+        items,
+        unconfigured: items.filter((s) => !s.durationConfigured).length,
+      });
+    }
     if (resource === "services") {
       const where: Prisma.ServiceWhereInput = {
         ...(search
@@ -700,6 +715,29 @@ export async function POST(req: Request, ctx: Ctx) {
     if (user.role === "RECEPTION" && !["appointments", "reschedule", "patients"].includes(resource))
       throw new ApiError(403, "Энэ үйлдлийг хийх эрхгүй.");
     const input = await body(req);
+    if (resource === "services-bulk") {
+      // Inline / bulk edits from the admin service manager.
+      permit(user, ["ADMIN"]);
+      const { items } = v.serviceBulkSchema.parse(input);
+      const updated = await db.$transaction(async (tx) => {
+        let count = 0;
+        for (const item of items) {
+          const changed = await tx.service.updateMany({
+            where: { id: item.id },
+            data: {
+              ...(item.duration !== undefined
+                ? { duration: item.duration, durationConfigured: true }
+                : {}),
+              ...(item.active !== undefined ? { active: item.active } : {}),
+            },
+          });
+          count += changed.count;
+        }
+        return count;
+      });
+      await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
+      return json({ updated });
+    }
     if (resource === "schedule-week") {
       permit(user, ["ADMIN"]);
       const data = weekSchema.parse(input);
@@ -743,7 +781,7 @@ export async function POST(req: Request, ctx: Ctx) {
       await rateLimit(`reminder:actor:${user.id}`, 30, 3600);
       const sent = await notifyDoctor(
         appointment.doctor.telegramChatId,
-        `🦷 ҮЗЛЭГИЙН САНУУЛГА\nЭмч: ${appointment.doctor.name}\nӨвчтөн: ${appointment.patient.name}\nУтас: ${appointment.patient.phone}\nҮйлчилгээ: ${appointment.service.name}\nӨдөр: ${appointment.date}\nЦаг: ${appointment.startTime}`,
+        `🦷 ҮЗЛЭГИЙН САНУУЛГА\nЭмч: ${appointment.doctor.name}\nӨвчтөн: ${appointment.patient.name}\nУтас: ${appointment.patient.phone}\nҮйлчилгээ: ${serviceLabel(appointment.service)}\nӨдөр: ${appointment.date}\nЦаг: ${appointment.startTime}`,
         undefined,
         "booking",
       );
@@ -1060,7 +1098,7 @@ export async function POST(req: Request, ctx: Ctx) {
       const data = z
         .object({
           doctorId: z.string().uuid(),
-          serviceId: z.string().uuid(),
+          serviceId: z.string().uuid().nullable().optional(),
           date: dateSchema,
           startTime: timeSchema,
           force: z.boolean().default(false),
@@ -1099,14 +1137,19 @@ export async function POST(req: Request, ctx: Ctx) {
             409,
             "Сонгосон цаг боломжгүй эсвэл давхардсан байна.",
           );
-        const service = await tx.service.findUniqueOrThrow({
-          where: { id: data.serviceId },
-        });
+        const service = data.serviceId
+          ? await tx.service.findUniqueOrThrow({ where: { id: data.serviceId } })
+          : null;
+        const duration = appointmentDuration(
+          service,
+          service ? 0 : await generalAppointmentMinutes(tx),
+        );
         const appointment = await tx.appointment.update({
           where: { id },
           data: {
             ...details,
-            endTime: clock(minutes(data.startTime) + service.duration),
+            serviceId: service?.id ?? null,
+            endTime: clock(minutes(data.startTime) + duration),
             status: "CONFIRMED",
           },
           include: { doctor: true, service: true, patient: true },
@@ -1131,7 +1174,9 @@ export async function POST(req: Request, ctx: Ctx) {
         new Set(data.doctorIds).size
       )
         throw new ApiError(400, "Үйлчилгээний эмч олдсонгүй.");
-      result = await db.service.create({ data });
+      result = await db.service.create({
+        data: { ...data, durationConfigured: true },
+      });
     } else if (resource === "doctors") {
       permit(user, ["ADMIN"]);
       const data = v.doctorSchema.parse(input);
@@ -1305,7 +1350,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
         new Set(data.doctorIds).size
       )
         throw new ApiError(400, "Үйлчилгээний эмч олдсонгүй.");
-      await db.service.update({ where: { id }, data });
+      // Saving the admin form confirms the entered duration.
+      await db.service.update({
+        where: { id },
+        data: { ...data, durationConfigured: true },
+      });
     } else if (resource === "doctors") {
       permit(user, ["ADMIN"]);
       const data = v.doctorSchema.omit({ userId: true }).parse(input);

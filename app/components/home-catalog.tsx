@@ -97,7 +97,7 @@ export default function HomeCatalog() {
               onClick={() => setShowFullCatalog(!showFullCatalog)}
               aria-expanded={showFullCatalog}
             >
-              <span>↗ Үнийн дэлгэрэнгүй тариф харах (79 үйлчилгээ)</span>
+              <span>↗ Үнийн дэлгэрэнгүй тариф харах ({catalog.services.length} үйлчилгээ)</span>
               {showFullCatalog ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
           </div>
@@ -105,8 +105,8 @@ export default function HomeCatalog() {
           {showFullCatalog && (
             <div className="expanded-full-catalog" id="full-tariff">
               <div className="expanded-catalog-intro">
-                <h4>Бүх 79 үйлчилгээний стандарт үнийн тариф</h4>
-                <p>Хайлт хийх эсвэл ангиллаар нь шүүж харах боломжтой.</p>
+                <h4>Үйлчилгээний үнийн тариф</h4>
+                <p>Хайлт хийх эсвэл ангиллаар шүүж харна уу. Үнэ нь мэдээллийн зорилготой; цаг захиалахдаа үйлчилгээ сонгох шаардлагагүй.</p>
               </div>
               {error ? (
                 <Feedback retry={retry}>Үйлчилгээг ачаалж чадсангүй.</Feedback>

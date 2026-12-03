@@ -45,6 +45,7 @@ const defaults: Record<string, string> = {
   facebookUrl: "",
   instagramUrl: "",
   logoUrl: "",
+  generalAppointmentMinutes: "30",
 };
 type TelegramStatus = {
   configured: boolean;
@@ -99,7 +100,16 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
       ) : (
         <input
           aria-label={label}
-          type={key === "email" ? "email" : "text"}
+          type={
+            key === "email"
+              ? "email"
+              : key === "generalAppointmentMinutes"
+                ? "number"
+                : "text"
+          }
+          {...(key === "generalAppointmentMinutes"
+            ? { min: 5, max: 480, step: 5, inputMode: "numeric" as const }
+            : {})}
           value={values[key]}
           maxLength={5000}
           onChange={(e) => setValues({ ...values, [key]: e.target.value })}
@@ -234,6 +244,10 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
                     {field("email", "Холбоо барих имэйл")}
                     {field("hours", "Ажиллах цаг", true)}
                     {field("address", "Эмнэлгийн хаяг", true)}
+                    {field(
+                      "generalAppointmentMinutes",
+                      "Ерөнхий үзлэгийн цагийн хугацаа (минут, 5–480)",
+                    )}
                   </div>
                 </section>
                 <section className="settings-section">

@@ -3,9 +3,15 @@ import { ApiError } from "./http";
 import { today, nowTime } from "./domain";
 import { availableTimes } from "./available-times";
 import { workIntervals } from "./work-schedule";
+import { appointmentDuration, serviceAllowsDoctor } from "./booking-rules";
+import { generalAppointmentMinutes } from "./booking";
 
+/**
+ * Open start times per day across doctors. Without `serviceId` this is a
+ * general appointment using the admin's generalAppointmentMinutes.
+ */
 export async function calendarAvailability(
-  serviceId: string,
+  serviceId: string | null | undefined,
   doctorId?: string,
   from = today(),
   days = 31,
@@ -19,21 +25,21 @@ export async function calendarAvailability(
   )
     .toISOString()
     .slice(0, 10);
-  const service = await db.service.findUnique({
-    where: { id: serviceId, active: true },
-  });
-  if (!service) throw new ApiError(404, "Үйлчилгээ олдсонгүй.");
-  const doctors = await db.doctor.findMany({
-    where: {
-      active: true,
-      ...(doctorId ? { id: doctorId } : {}),
-      ...(service.doctorIds.length
-        ? { AND: { id: { in: service.doctorIds } } }
-        : {}),
-    },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  const service = serviceId
+    ? await db.service.findUnique({ where: { id: serviceId, active: true } })
+    : null;
+  if (serviceId && !service) throw new ApiError(404, "Үйлчилгээ олдсонгүй.");
+  const duration = appointmentDuration(
+    service,
+    service ? 0 : await generalAppointmentMinutes(),
+  );
+  const doctors = (
+    await db.doctor.findMany({
+      where: { active: true, ...(doctorId ? { id: doctorId } : {}) },
+      select: { id: true, name: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    })
+  ).filter((doctor) => serviceAllowsDoctor(service, doctor.id));
   const ids = doctors.map((d) => d.id);
   const [schedules, leaves, appointments] = await Promise.all([
     db.schedule.findMany({ where: { doctorId: { in: ids } } }),
@@ -75,7 +81,7 @@ export async function calendarAvailability(
         );
         return availableTimes(
           date,
-          service.duration,
+          duration,
           work,
           appointments.filter(
             (a) => a.doctorId === doctor.id && a.date === date,
@@ -101,7 +107,7 @@ export async function calendarAvailability(
 }
 
 export async function earliestAvailability(
-  serviceId: string,
+  serviceId: string | null | undefined,
   doctorId?: string,
   from = today(),
 ) {

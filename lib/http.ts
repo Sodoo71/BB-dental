@@ -2,11 +2,21 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { ZodError } from "zod";
 import { databaseConfigured } from "./db";
 export class ApiError extends Error {
+  /** True when the requested time is no longer free (used for auto-assign). */
+  slotTaken = false;
   constructor(
     public status: number,
     message: string,
   ) {
     super(message);
+  }
+  static slotTaken() {
+    const error = new ApiError(
+      409,
+      "Сонгосон цаг боломжгүй эсвэл давхардсан байна.",
+    );
+    error.slotTaken = true;
+    return error;
   }
 }
 export function ensureDatabase() {

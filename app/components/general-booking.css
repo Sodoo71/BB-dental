@@ -1,0 +1,266 @@
+/* Public one-screen general booking. Uses design tokens from
+   app/styles/design-tokens.css; mobile-first, no horizontal page scroll. */
+.gb-container {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--space-6, 24px) var(--page-padding, 16px) 120px;
+  display: grid;
+  gap: var(--space-5, 20px);
+}
+.gb-header h1 {
+  margin: 0 0 6px;
+  font-family: var(--font-heading, inherit);
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  color: var(--ink);
+}
+.gb-header p,
+.gb-muted {
+  margin: 0;
+  color: var(--muted);
+}
+.gb-section {
+  background: var(--surface, #fff);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card, 16px);
+  padding: var(--space-5, 20px);
+  box-shadow: var(--shadow-card, none);
+  min-width: 0;
+}
+.gb-section h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 var(--space-4, 16px);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.gb-section h2 small {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--muted);
+}
+.gb-step {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex: none;
+}
+.gb-doctor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.gb-doctor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  text-align: left;
+  background: var(--soft-surface, #f7f9f9);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-control, 12px);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color var(--duration-fast, 0.15s), background var(--duration-fast, 0.15s);
+}
+.gb-doctor:hover {
+  border-color: var(--brand);
+}
+.gb-doctor.is-selected {
+  border-color: var(--brand);
+  background: var(--brand-surface, #e8f4f2);
+  box-shadow: 0 0 0 1px var(--brand) inset;
+}
+.gb-doctor:focus-visible,
+.gb-days .day-pill-btn:focus-visible,
+.gb-slots-grid .time-slot-btn:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.gb-doctor-avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface, #fff) center / cover no-repeat;
+  color: var(--brand);
+  border: 1px solid var(--line);
+}
+.gb-doctor-text {
+  display: grid;
+  min-width: 0;
+}
+.gb-doctor-text strong,
+.gb-doctor-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gb-doctor-text small {
+  color: var(--muted);
+}
+.gb-days {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+}
+.gb-days .day-pill-btn {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 44px;
+  scroll-snap-align: start;
+}
+.gb-days .day-pill-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.gb-slot-group + .gb-slot-group {
+  margin-top: var(--space-4, 16px);
+}
+.gb-slot-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.gb-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.gb-slots-grid .time-slot-btn {
+  min-height: 44px;
+  width: 100%;
+}
+.gb-empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  color: var(--muted);
+}
+.gb-empty p {
+  margin: 0;
+}
+.gb-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4, 16px);
+}
+.gb-fields .form-group {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.gb-fields .form-group > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gb-fields .form-group small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.gb-fields input,
+.gb-fields textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface, #fff);
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: var(--radius-control, 12px);
+}
+.gb-fields input:focus-visible,
+.gb-fields textarea:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 1px;
+}
+.gb-wide {
+  grid-column: 1 / -1;
+}
+.gb-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4, 16px);
+  margin-top: var(--space-5, 20px);
+  flex-wrap: wrap;
+}
+.gb-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  min-width: 0;
+}
+.gb-submit {
+  min-height: 48px;
+  padding-inline: 28px;
+}
+.gb-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.gb-skeleton {
+  display: block;
+  min-height: 44px;
+  background: linear-gradient(90deg, var(--line) 0%, var(--soft-surface, #f3f3f3) 50%, var(--line) 100%);
+  background-size: 200% 100%;
+  animation: gb-shimmer 1.2s linear infinite;
+  border-color: transparent !important;
+  pointer-events: none;
+}
+@keyframes gb-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gb-skeleton {
+    animation: none;
+  }
+}
+@media (max-width: 640px) {
+  .gb-container {
+    padding-top: var(--space-4, 16px);
+    gap: var(--space-4, 16px);
+  }
+  .gb-section {
+    padding: var(--space-4, 16px);
+  }
+  .gb-doctor-grid {
+    grid-template-columns: 1fr;
+  }
+  .gb-fields {
+    grid-template-columns: 1fr;
+  }
+  /* Confirm bar sticks to the bottom of the screen on phones. */
+  .gb-confirm {
+    position: sticky;
+    bottom: 0;
+    margin: var(--space-4, 16px) calc(-1 * var(--space-4, 16px)) calc(-1 * var(--space-4, 16px));
+    padding: 12px var(--space-4, 16px) calc(12px + env(safe-area-inset-bottom));
+    background: var(--surface, #fff);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 var(--radius-card, 16px) var(--radius-card, 16px);
+  }
+  .gb-submit {
+    width: 100%;
+  }
+}

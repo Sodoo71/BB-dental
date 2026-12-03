@@ -55,9 +55,11 @@ import RoleHome from "./role-home";
 import DoctorHome from "./doctor-home";
 import RosterCalendar from "./roster-calendar";
 import { patientAge } from "@/lib/patient-demographics";
+import { GENERAL_APPOINTMENT_LABEL, serviceLabel } from "@/lib/booking-rules";
 import ScheduleForm from "./schedule-form";
 import DoctorDetail from "./doctor-detail";
 import SettingsPanel from "./settings-panel";
+import ServicesManager from "./services-manager";
 import { leaveKindNames, leaveStatusNames } from "@/lib/work-schedule";
 import {
   api,
@@ -294,16 +296,17 @@ function fieldsFor(
         { ...required("price", "Үнэ (₮)", "number"), min: 0, default: 0 },
         {
           ...required("duration", "Хугацаа (минут)", "number"),
-          min: 15,
+          min: 5,
           max: 480,
           default: 30,
+          hint: "5–480 минут, 5-д хуваагддаг. Цаг захиалгад үйлчилгээ сонговол энэ хугацаагаар тооцно.",
         },
         {
           key: "doctorIds",
           label: "Үйлчилгээ авах боломжтой эмч",
           type: "multiselect",
           options: option(options.doctors),
-          hint: "Хоосон бол бүх идэвхтэй эмч. Хугацаа нь зөвхөн дотоод цагийн тооцоололд ашиглагдана.",
+          hint: "Хоосон бол бүх идэвхтэй эмч.",
         },
         { key: "description", label: "Тайлбар", type: "textarea" },
         {
@@ -1116,6 +1119,12 @@ function WorkspaceData({ module }: { module: string }) {
             })
           }
         />
+      ) : module === "services" && user.role === "ADMIN" ? (
+        <ServicesManager
+          version={version}
+          onEdit={(item) => setForm({ resource: "services", item })}
+          onCreate={() => setForm({ resource: "services" })}
+        />
       ) : (
         !error && (
           <div className="erp-panel data-panel">
@@ -1780,7 +1789,7 @@ function cells(
             {i.startTime}–{i.endTime}
           </small>
         </span>,
-        i.service?.name,
+        serviceLabel(i.service),
         i.doctor?.name,
         <Badge key="status" value={i.status || ""} />,
       ];
@@ -1836,7 +1845,7 @@ function cells(
         i.date,
         <span key="doctor">
           <strong>{i.doctor?.name}</strong>
-          <small>{i.service?.name}</small>
+          <small>{serviceLabel(i.service)}</small>
         </span>,
         <span key="tooth">
           <strong>{i.tooth ? `Шүд ${i.tooth}` : "—"}</strong>
@@ -2062,9 +2071,9 @@ export function AppointmentForm({
   const [selectedDoctorId, setDoctorId] = useState(
     String(initial?.doctorId || options.doctors[0]?.id || ""),
   );
-  const [serviceId, setServiceId] = useState(
-    String(initial?.serviceId || options.services[0]?.id || ""),
-  );
+  // "" = general appointment (no service; length = generalAppointmentMinutes).
+  // Only ADMIN/RECEPTION may attach a service while booking.
+  const [serviceId, setServiceId] = useState(String(initial?.serviceId || ""));
   const [date, setDate] = useState(String(initial?.date || today()));
   const selectedService = options.services.find((s) => s.id === serviceId);
   const eligibleDoctors = options.doctors.filter(
@@ -2081,8 +2090,8 @@ export function AppointmentForm({
     loading: slotsLoading,
     retry,
   } = useResource<{ slots: string[] }>(
-    doctorId && serviceId && date
-      ? `/api/erp/availability?${new URLSearchParams({ doctorId, serviceId, date, ...(rescheduleId ? { excludeId: rescheduleId } : {}) })}`
+    doctorId && date
+      ? `/api/erp/availability?${new URLSearchParams({ doctorId, date, ...(serviceId ? { serviceId } : {}), ...(rescheduleId ? { excludeId: rescheduleId } : {}) })}`
       : null,
   );
   const slots = availability?.slots || [];
@@ -2090,19 +2099,20 @@ export function AppointmentForm({
   return (
     <>
       <div className="appointment-availability">
-        <h3>{user.role === "RECEPTION" ? "2. Үйлчилгээ, эмч, цаг сонгох" : "Боломжит цаг шалгах"}</h3>
+        <h3>{user.role === "RECEPTION" ? "2. Эмч, цаг сонгох" : "Боломжит цаг шалгах"}</h3>
         <div>
-          <label>Үйлчилгээ<select
+          {canEnterTime && <label>Үйлчилгээ (заавал биш)<select
             aria-label="Боломжит цагийн үйлчилгээ"
             value={serviceId}
             onChange={(e) => { setServiceId(e.target.value); setStartTime(""); }}
           >
+            <option value="">{GENERAL_APPOINTMENT_LABEL} (ерөнхий хугацаа)</option>
             {options.services.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {s.name}{s.duration ? ` · ${s.duration} мин` : ""}
               </option>
             ))}
-          </select></label>
+          </select></label>}
           <label>Эмч<select
             aria-label="Боломжит цагийн эмч"
             value={doctorId}
@@ -2170,7 +2180,7 @@ export function AppointmentForm({
             startTime,
             force: manualTime && canEnterTime,
             doctorId,
-            serviceId,
+            serviceId: serviceId || null,
             date,
           };
           if (payload.patientId) {
@@ -2709,7 +2719,7 @@ function PatientCard({
                 <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "1 1 300px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <strong style={{ fontSize: "1.05rem", color: "#f8fafc", fontWeight: 700 }}>
-                      {a.service?.name}
+                      {serviceLabel(a.service)}
                     </strong>
                     <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "#2dd4bf", background: "rgba(20, 184, 166, 0.12)", border: "1px solid rgba(20, 184, 166, 0.25)", padding: "2px 8px", borderRadius: 8 }}>
                       {a.date} · {a.startTime}
@@ -3009,7 +3019,7 @@ export function CalendarView({
                   <strong>
                     {a.startTime}{reception ? `–${a.endTime}` : ""} · {a.patient?.name}
                   </strong>
-                  <span>{a.service?.name}</span>
+                  <span>{serviceLabel(a.service)}</span>
                   <small>{a.doctor?.name}</small>
                   <Badge value={a.status || ""} />
                 </button>

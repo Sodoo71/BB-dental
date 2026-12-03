@@ -645,35 +645,24 @@ test("admin dashboard, patient card and responsive public UI", async ({
   expect(errors).toEqual([]);
 });
 
-test("public visitor completes three-step booking and checks receipt-bound appointment", async ({
+test("public visitor books a general appointment on one screen", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page
-    .locator(".service-browser-item")
-    .filter({ hasText: `QA Үзлэг ${phoneBase}` })
-    .first()
-    .click();
+  await page.goto(`/booking?doctor=${doctorId}&date=${day}`);
+  await expect(page.getByRole("heading", { name: "Цаг захиалах" })).toBeVisible();
+  await expect(page.locator(".gb-doctor.is-selected")).toBeVisible();
+  await page.locator(".gb-slots-grid .time-slot-btn").first().click();
+  await page.getByLabel(/Нэр/).fill("QA Нийтийн захиалга");
+  await page.getByLabel(/Утасны дугаар/).fill(phones.public);
+  await page.getByLabel(/Гомдол/).fill("Араа өвдөж байна");
+  await page.getByRole("button", { name: "Цаг баталгаажуулах" }).click();
   await expect(
-    page.getByRole("heading", { name: "Эмч, өдөр, цагаа сонгох" }),
+    page.getByRole("heading", { name: "Таны цаг амжилттай бүртгэгдлээ" }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: `${day}: сул цагтай`, exact: true })
-    .click();
-  await page.locator(".public-booking-fields select").selectOption(doctorId);
-  await page.locator(".public-time-slots button").first().click();
-  await page.getByRole("button", { name: "Үргэлжлүүлэх", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Үгүй, анх удаа", exact: true })
-    .click();
-  await page.getByLabel("Утасны дугаар", { exact: true }).fill(phones.public);
-  await page
-    .getByLabel("Овог, нэр", { exact: true })
-    .fill("QA Нийтийн захиалга");
-  await page.getByRole("button", { name: "Захиалга илгээх" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Таны захиалга бүртгэгдлээ" }),
-  ).toBeVisible();
+  const saved = await db.appointment.findFirstOrThrow({
+    where: { patient: { phone: phones.public }, note: "Араа өвдөж байна" },
+  });
+  expect(saved.serviceId).toBeNull();
 });
 
 test("admin staff changes revoke sessions and settings reach the public catalog", async () => {
@@ -1355,7 +1344,7 @@ test("Telegram configuration and staff linking work in the redesigned settings U
 });
 
 let focusedServiceId: string;
-test("service eligibility drives suggestions and booking duration stays internal", async () => {
+test("public booking is general; staff may attach a service; any-doctor is auto-assigned", async () => {
   const create = await post(admin, "/api/erp/services", {
     name: `QA Тусгай ${phoneBase}`,
     category: "Тусгай",
@@ -1370,27 +1359,19 @@ test("service eligibility drives suggestions and booking duration stays internal
     (s: { id: string }) => s.id === focusedServiceId,
   );
   expect(service).not.toHaveProperty("duration");
-  const result = await (
-    await admin.get(
-      `/api/public/suggestions?serviceId=${focusedServiceId}&date=${day}`,
-    )
-  ).json();
-  expect(result.suggestions).toHaveLength(1);
-  expect(result.suggestions[0].doctor.id).toBe(doctorId);
-  const slot = result.suggestions[0].slots[0];
-  expect(slot).toBeTruthy();
-  expect(
+  const mins = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+  const general = Number(
     (
-      await post(admin, "/api/public/booking", {
-        name: "QA Нийтийн захиалга",
-        phone: phones.public,
-        doctorId: otherDoctorId,
-        serviceId: focusedServiceId,
-        date: day,
-        startTime: slot,
-      })
-    ).status(),
-  ).toBe(409);
+      await db.setting.findUnique({ where: { key: "generalAppointmentMinutes" } })
+    )?.value || 30,
+  );
+
+  // Public: a client-sent serviceId is ignored; length = general minutes.
+  const open = await (
+    await admin.get(`/api/public/availability?doctorId=${doctorId}&date=${day}`)
+  ).json();
+  const slot = open.slots[0];
+  expect(slot).toBeTruthy();
   await db.doctor.update({
     where: { id: doctorId },
     data: { telegramChatId: "22334455" },
@@ -1404,18 +1385,57 @@ test("service eligibility drives suggestions and booking duration stays internal
     startTime: slot,
   });
   expect(response.status(), await response.text()).toBe(201);
-  const id = (await response.json()).id;
-  const appointment = await db.appointment.findUniqueOrThrow({ where: { id } });
-  const mins = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
-  expect(mins(appointment.endTime) - mins(slot)).toBe(75);
-  const next = await (
+  const appointment = await db.appointment.findUniqueOrThrow({
+    where: { id: (await response.json()).id },
+  });
+  expect(appointment.serviceId).toBeNull();
+  expect(mins(appointment.endTime) - mins(slot)).toBe(general);
+
+  // The same time is now taken for that doctor (server re-checks overlap).
+  const again = await post(admin, "/api/public/booking", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    doctorId,
+    date: day,
+    startTime: slot,
+  });
+  expect(again.status()).toBe(409);
+
+  // "Аль ч эмч": no doctorId → the server assigns a doctor free at that time.
+  const anyOpen = await (
+    await admin.get(`/api/public/availability?date=${day}`)
+  ).json();
+  const anySlot = anyOpen.slots[0];
+  const anyResponse = await post(admin, "/api/public/booking", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    date: day,
+    startTime: anySlot,
+  });
+  expect(anyResponse.status(), await anyResponse.text()).toBe(201);
+  const assigned = await anyResponse.json();
+  expect(assigned.doctorName).toBeTruthy();
+
+  // Staff booking with a service uses the service duration (75).
+  const staffOpen = await (
     await admin.get(
-      `/api/public/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
+      `/api/erp/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
     )
   ).json();
-  expect(
-    next.slots.some((s: string) => s >= slot && s < appointment.endTime),
-  ).toBe(false);
+  const staffSlot = staffOpen.slots[0];
+  const staff = await post(admin, "/api/erp/appointments", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    doctorId,
+    serviceId: focusedServiceId,
+    date: day,
+    startTime: staffSlot,
+  });
+  expect(staff.status(), await staff.text()).toBe(201);
+  const staffAppointment = await db.appointment.findUniqueOrThrow({
+    where: { id: (await staff.json()).id },
+  });
+  expect(mins(staffAppointment.endTime) - mins(staffSlot)).toBe(75);
 });
 
 test("Telegram booking buttons check the doctor, stale schedule and terminal states", async () => {
@@ -1474,7 +1494,7 @@ test("Telegram booking buttons check the doctor, stale schedule and terminal sta
   ).toBe(1);
   const available = await (
     await admin.get(
-      `/api/public/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
+      `/api/erp/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
     )
   ).json();
   expect(
@@ -1643,7 +1663,7 @@ test("guided dental chart, team calendar and persistent dark theme work for staf
     .click();
 });
 
-test("role workspaces show focused actions and public suggested times complete the selection", async ({
+test("role workspaces show focused actions and public quick slots preselect the booking time", async ({
   page,
   browser,
 }) => {
@@ -1732,26 +1752,12 @@ test("role workspaces show focused actions and public suggested times complete t
     await context.close();
   }
   await desk.dispose();
+  // Home quick slots open the one-screen general booking with the time chosen.
   await page.goto("/");
-  await page
-    .locator(".service-browser-item")
-    .filter({ hasText: `QA Тусгай ${phoneBase}` })
-    .click();
-  await page
-    .getByRole("button", { name: `${day}: сул цагтай`, exact: true })
-    .click();
-  await expect(page.locator(".suggestion-list article")).toHaveCount(1);
-  await expect(
-    page.locator(".booking-selected-service").first(),
-  ).not.toContainText("минут");
-  await page.locator(".suggestion-list article button").first().click();
-  await expect(page.locator(".public-time-slots button.selected")).toHaveCount(
-    1,
-  );
-  await page.getByRole("button", { name: "Үргэлжлүүлэх", exact: true }).click();
-  await expect(page.locator(".public-booking-summary")).toContainText(
-    `QA Тусгай ${phoneBase}`,
-  );
+  await page.locator(".quick-slot-pill").first().click();
+  await expect(page.getByRole("heading", { name: "Цаг захиалах" })).toBeVisible();
+  await expect(page.locator(".gb-slots-grid .time-slot-btn.is-selected")).toHaveCount(1);
+  await expect(page.locator(".gb-summary")).not.toContainText("Цагаа сонгоно уу");
   await page.getByRole("button", { name: "Бараан горим", exact: true }).click();
   await page.screenshot({
     path: "test-results/suggested-booking-dark.png",

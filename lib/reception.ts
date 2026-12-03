@@ -10,6 +10,7 @@ import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
 import {
   byAllocationIndex,
+  invoiceAddItemsSchema,
   collectionSchema,
   expectedCash,
   invoiceBalance,
@@ -23,6 +24,42 @@ import {
   invoiceSubtotal,
 } from "./invoice-math";
 type Tx = Prisma.TransactionClient;
+
+/** Prices invoice lines from the database (service price or treatment amount). */
+async function priceInvoiceItems(
+  tx: Tx,
+  patientId: string,
+  lines: { serviceId: string; treatmentId?: string; quantity: number }[],
+) {
+  const items = [];
+  for (const item of lines) {
+    const service = await tx.service.findUniqueOrThrow({
+      where: { id: item.serviceId },
+    });
+    let price = service.price;
+    if (item.treatmentId) {
+      const t = await tx.treatment.findUniqueOrThrow({
+        where: { id: item.treatmentId },
+      });
+      if (
+        t.patientId !== patientId ||
+        t.serviceId !== item.serviceId ||
+        item.quantity !== 1
+      )
+        throw new ApiError(400, "Эмчилгээний мэдээлэл зөрж байна.");
+      price = t.amount;
+    } else if (!service.active)
+      throw new ApiError(400, "Идэвхтэй үйлчилгээ сонгоно уу.");
+    items.push({
+      serviceId: item.serviceId,
+      treatmentId: item.treatmentId,
+      quantity: item.quantity,
+      description: service.name,
+      unitPrice: price,
+    });
+  }
+  return items;
+}
 export function receptionOnly(actor: Pick<Actor, "role">) {
   if (actor.role !== "RECEPTION")
     throw new ApiError(403, "Зөвхөн ресепшн хандах эрхтэй.");
@@ -38,6 +75,12 @@ const invoiceInclude = {
     },
   },
 } as const;
+/** Clinic-local date `n` days before today (YYYY-MM-DD). */
+function daysAgo(n: number) {
+  return new Date(Date.parse(`${today()}T12:00:00Z`) - n * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
 async function lock(tx: Tx, key: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text AS locked`;
 }
@@ -188,27 +231,7 @@ export async function receptionAction(
         if (!a || a.patientId !== d.patientId)
           throw new ApiError(400, "Захиалгын өвчтөн зөрж байна.");
       }
-      const items = [];
-      for (const item of d.items) {
-        const service = await tx.service.findUniqueOrThrow({
-          where: { id: item.serviceId },
-        });
-        let price = service.price;
-        if (item.treatmentId) {
-          const t = await tx.treatment.findUniqueOrThrow({
-            where: { id: item.treatmentId },
-          });
-          if (
-            t.patientId !== d.patientId ||
-            t.serviceId !== item.serviceId ||
-            item.quantity !== 1
-          )
-            throw new ApiError(400, "Эмчилгээний мэдээлэл зөрж байна.");
-          price = t.amount;
-        } else if (!service.active)
-          throw new ApiError(400, "Идэвхтэй үйлчилгээ сонгоно уу.");
-        items.push({ ...item, description: service.name, unitPrice: price });
-      }
+      const items = await priceInvoiceItems(tx, d.patientId, d.items);
       const result = await tx.invoice.create({
         data: {
           patientId: d.patientId,
@@ -222,6 +245,22 @@ export async function receptionAction(
       });
       await log(tx, actor, "INVOICE_CREATED", "invoice", result.id);
       return result;
+    }
+    if (action === "invoice-add-items") {
+      // Reception adds the services performed at the visit to a DRAFT invoice
+      // (e.g. the empty draft a doctor's handoff created). Prices come from
+      // the database only.
+      const d = invoiceAddItemsSchema.parse(input);
+      await lock(tx, `invoice:${d.id}`);
+      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: d.id } });
+      if (invoice.status !== "DRAFT")
+        throw new ApiError(409, "Баталгаажсан нэхэмжлэхийг өөрчлөхгүй.");
+      const items = await priceInvoiceItems(tx, invoice.patientId, d.items);
+      await tx.invoiceItem.createMany({
+        data: items.map((item) => ({ ...item, invoiceId: d.id })),
+      });
+      await log(tx, actor, "INVOICE-ADD-ITEMS", "invoice", d.id);
+      return { ok: true };
     }
     if (action === "invoice-remove-item" || action === "invoice-finalize") {
       const d = z
@@ -629,6 +668,45 @@ export async function receptionData(
       include: invoiceInclude,
     });
     return { ...i, ...invoiceBalance(i) };
+  }
+  if (resource === "unbilled-visits") {
+    // Visits that happened (arrived/completed) but have no invoice yet, so
+    // reception can enter the performed services at the POS.
+    const patientId = q.get("patientId");
+    return {
+      items: await db.appointment.findMany({
+        where: {
+          ...(patientId ? { patientId: z.string().uuid().parse(patientId) } : {}),
+          status: { in: ["ARRIVED", "COMPLETED"] },
+          invoices: { none: {} },
+          date: { gte: daysAgo(30) },
+        },
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          status: true,
+          note: true,
+          patientId: true,
+          patient: { select: { name: true, phone: true } },
+          doctor: { select: { name: true } },
+          service: { select: { id: true, name: true } },
+        },
+        orderBy: [{ date: "desc" }, { startTime: "desc" }],
+        take: 50,
+      }),
+    };
+  }
+  if (resource === "recent-services") {
+    // Services most often billed in the last 30 days (POS quick picks).
+    const rows = await db.invoiceItem.groupBy({
+      by: ["serviceId"],
+      where: { invoice: { createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } } },
+      _count: { _all: true },
+      orderBy: { _count: { serviceId: "desc" } },
+      take: 8,
+    });
+    return { serviceIds: rows.map((r) => r.serviceId) };
   }
   if (resource === "unbilled") {
     return {

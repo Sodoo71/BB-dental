@@ -13,8 +13,19 @@ import {
 } from "./ui";
 import { clinicTimestamp, money, methodNames } from "@/lib/domain";
 import type { Invoice, Session } from "./reception";
+import { serviceLabel } from "@/lib/booking-rules";
 import type { PaymentOption } from "./payment-method-settings";
 
+type UnbilledVisit = {
+  id: string;
+  date: string;
+  startTime: string;
+  note: string;
+  patientId: string;
+  patient: { name: string; phone: string };
+  doctor: { name: string };
+  service: { id: string; name: string } | null;
+};
 type Settlement = {
   id: string;
   amount: number;
@@ -407,7 +418,7 @@ export default function ReceptionPOS({
   version: number;
   onSaved: () => void;
   onInvoice: (id: string) => void;
-  onNewInvoice: (patientId?: string) => void;
+  onNewInvoice: (patientId?: string, appointmentId?: string) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
   const [collecting, setCollecting] = useState(false);
@@ -430,9 +441,41 @@ export default function ReceptionPOS({
     patientId ? `/api/erp/patients/${patientId}` : null,
     version,
   );
+  // Visits that happened but have no invoice: enter performed services here.
+  const unbilledVisits = useResource<{ items: UnbilledVisit[] }>(
+    `/api/reception/unbilled-visits${patientId ? `?patientId=${patientId}` : ""}`,
+    version,
+  );
   return (
     <div className="reception-pos">
       <section className="reception-panel checkout-patient" inert={collecting}>
+        {!patientId && (unbilledVisits.data?.items.length ?? 0) > 0 && (
+          <div className="pos-unbilled">
+            <h3>Үйлчилгээ оруулаагүй үзлэг</h3>
+            <ul>
+              {unbilledVisits.data!.items.slice(0, 8).map((v) => (
+                <li key={v.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPatientId(v.patientId);
+                      setInvoiceId("");
+                      setReceiptId("");
+                      onNewInvoice(v.patientId, v.id);
+                    }}
+                  >
+                    <strong>{v.patient.name}</strong>
+                    <small>
+                      {v.date} {v.startTime} · {v.doctor.name} ·{" "}
+                      {serviceLabel(v.service)}
+                    </small>
+                    <span>Үйлчилгээ нэмэх →</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <h2>1. Өвчтөн сонгох</h2>
         <label htmlFor="pos-patient">Өвчтөн</label>
         <PatientPicker
@@ -509,6 +552,16 @@ export default function ReceptionPOS({
                 Төлбөр авах баталгаажсан нэхэмжлэх алга.
               </p>
             )}
+            {unbilledVisits.data?.items.map((v) => (
+              <button
+                key={v.id}
+                className="erp-primary pos-visit-invoice"
+                onClick={() => onNewInvoice(patientId, v.id)}
+              >
+                {v.date} {v.startTime} үзлэгт үйлчилгээ нэмэх
+                {v.note ? ` · ${v.note.slice(0, 40)}` : ""}
+              </button>
+            ))}
             <button
               className="erp-secondary"
               onClick={() => onNewInvoice(patientId)}

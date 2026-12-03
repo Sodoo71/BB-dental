@@ -6,9 +6,9 @@ import PublicClinic from "../components/public-clinic";
 import { ClinicLogo } from "../components/clinic-branding";
 
 export const metadata: Metadata = {
-  title: "30-Секундын хурдан цаг захиалга | BB Dental Clinic",
+  title: "Цаг захиалах | BB Dental Clinic",
   description:
-    "Зовиур, өдөр болон 30 минутын тохирох цагаа сонгон нэр, утсаараа шуурхай цаг захиалаарай.",
+    "Эмч, өдөр, сул цагаа сонгоод нэр, утсаараа ерөнхий үзлэгийн цаг захиалаарай.",
 };
 
 export default function BookingPage() {

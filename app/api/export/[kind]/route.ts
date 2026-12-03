@@ -1,3 +1,4 @@
+import { serviceLabel } from "@/lib/booking-rules";
 import { createClinicPdf } from "@/lib/pdf";
 import { pdfBranding } from "@/lib/pdf-branding";
 import ExcelJS from "exceljs";
@@ -130,7 +131,7 @@ export async function GET(
             ],
             patient.appointments.map((a) => [
               `${a.date}\n${a.startTime}–${a.endTime}`,
-              a.service.name,
+              serviceLabel(a.service),
               a.doctor.name,
               statusNames[a.status],
             ]),
@@ -293,7 +294,7 @@ export async function GET(
           p.date,
           p.patient.name,
           p.patient.phone,
-          p.appointment?.service.name || "Шууд төлбөр",
+          (p.appointment ? serviceLabel(p.appointment.service) : "Шууд төлбөр"),
           p.appointment?.doctor.name || "—",
           p.methodName || methodNames[p.method],
           p.amount,
@@ -432,7 +433,7 @@ export async function GET(
             ],
             report.payments.map((p) => [
               p.date,
-              `${p.patient.name}\n${p.appointment?.service.name || "Шууд төлбөр"}`,
+              `${p.patient.name}\n${(p.appointment ? serviceLabel(p.appointment.service) : "Шууд төлбөр")}`,
               p.methodName || methodNames[p.method],
               money(p.amount),
             ]),

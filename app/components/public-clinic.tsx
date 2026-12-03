@@ -1,27 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowLeft,
-  ArrowRight,
   Calendar,
-  Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   MapPin,
+  MessageSquareText,
   Phone,
-  Sparkles,
   Stethoscope,
   User,
+  Users,
 } from "lucide-react";
 import { api, Feedback, useResource, type Entity } from "../erp/ui";
-import { money, normalizePhone, today } from "@/lib/domain";
-import ServiceBrowser from "./service-browser";
-import { PRIMARY_CONCERNS, findMatchingService } from "./inline-quick-booking";
+import { normalizePhone, today } from "@/lib/domain";
+import "./general-booking.css";
 
 type Catalog = {
   services: Entity[];
@@ -29,199 +24,113 @@ type Catalog = {
   clinic?: Record<string, string>;
 };
 
-// Next 14 days generator for horizontal pills
-function getUpcomingDays(count = 14) {
-  const days: {
-    date: string;
-    weekday: string;
-    dayNumber: string;
-    month: string;
-    isToday: boolean;
-    isTomorrow: boolean;
-  }[] = [];
-  const weekdays = ["Ня", "Да", "Мя", "Лх", "Пү", "Ба", "Бя"];
-  const now = new Date();
+const WEEKDAYS = ["Ня", "Да", "Мя", "Лх", "Пү", "Ба", "Бя"];
+const DAY_COUNT = 14;
 
-  for (let i = 0; i < count; i++) {
-    const d = new Date(now);
-    d.setDate(d.getDate() + i);
-    const dateStr = d.toISOString().slice(0, 10);
-    days.push({
-      date: dateStr,
-      weekday: weekdays[d.getDay()],
-      dayNumber: String(d.getDate()),
-      month: `${d.getMonth() + 1}-р сар`,
-      isToday: i === 0,
-      isTomorrow: i === 1,
-    });
-  }
-  return days;
+/** Clinic-local calendar days starting today (Asia/Ulaanbaatar). */
+function upcomingDays(from: string, count: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.parse(`${from}T12:00:00Z`) + i * 86_400_000);
+    return {
+      date: d.toISOString().slice(0, 10),
+      weekday: WEEKDAYS[d.getUTCDay()],
+      dayNumber: String(d.getUTCDate()),
+      label:
+        i === 0 ? "Өнөөдөр" : i === 1 ? "Маргааш" : `${d.getUTCMonth() + 1}-р сар`,
+    };
+  });
 }
 
+const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isTime = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/**
+ * Public general booking on one screen:
+ * doctor (or "Аль ч эмч") → day → open time → name, phone, complaint → confirm.
+ * No service is chosen; reception adds performed services at checkout (POS).
+ */
 export default function PublicClinic() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
+  const params = useSearchParams();
+  const startDay = today();
+  const days = upcomingDays(startDay, DAY_COUNT);
+  const lastDay = days[days.length - 1].date;
 
-  const initialServiceId = searchParams.get("service") || "";
-  const initialDoctorId = searchParams.get("doctor") || "";
-  const initialConcern = searchParams.get("concern") || "";
-  const initialDate = searchParams.get("date") || today();
-  const initialTime = searchParams.get("time") || "";
-
-  const {
-    data: catalogData,
-    error: catalogError,
-    loading: catalogLoading,
-    retry: retryCatalog,
-  } = useResource<Catalog>("/api/public/catalog");
-
-  const catalog = catalogData || { services: [], doctors: [] };
-  const services = catalog.services;
-  const doctors = catalog.doctors;
-
-  // Step 1: Concern/Service, Step 2: Date & Time, Step 3: Name & Phone
-  const [step, setStep] = useState(1);
-  const [selectedConcern, setSelectedConcern] = useState(
-    initialConcern || "pain",
+  const urlDate = params.get("date") || "";
+  const urlTime = params.get("time") || "";
+  const [doctorId, setDoctorId] = useState(params.get("doctor") || "");
+  const [date, setDate] = useState(
+    isDate(urlDate) && urlDate >= startDay && urlDate <= lastDay ? urlDate : startDay,
   );
-  const [selectedService, setSelectedService] = useState<Entity | null>(null);
-  const [showFullCatalog, setShowFullCatalog] = useState(false);
-
-  const [doctorId, setDoctorId] = useState(initialDoctorId);
-  const [date, setDate] = useState(initialDate);
-  const [time, setTime] = useState(initialTime);
-
-  // Step 3 Inputs
+  const [time, setTime] = useState(isTime(urlTime) ? urlTime : "");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [bookingSuccess, setBookingSuccess] = useState<{
+  const [booked, setBooked] = useState<{
     id: string;
     date: string;
     startTime: string;
+    doctorName?: string;
   } | null>(null);
 
-  // Initialize service from URL or concern
-  const [initialized, setInitialized] = useState(false);
-  if (services.length && !initialized) {
-    setInitialized(true);
-    const fromUrl = initialServiceId
-      ? services.find((s) => s.id === initialServiceId)
-      : undefined;
-    const fromConcern =
-      !fromUrl && initialConcern
-        ? findMatchingService(services, initialConcern)
-        : undefined;
-    if (fromUrl || initialConcern) {
-      if (fromUrl || fromConcern) setSelectedService((fromUrl || fromConcern)!);
-      setStep(initialTime ? 3 : 2);
-    } else {
-      setSelectedService(findMatchingService(services, "pain"));
-    }
-  }
-
-  // Determine current active service
-  const currentService =
-    selectedService || findMatchingService(services, selectedConcern);
-
-  // Suggestions / Available Slots
-  const suggestionsUrl =
-    currentService && date
-      ? `/api/public/suggestions?${new URLSearchParams({
-          serviceId: currentService.id,
-          date,
-        })}`
-      : null;
-
-  const {
-    data: suggestionData,
-    loading: suggestionsLoading,
-    error: suggestionsError,
-  } = useResource<{ suggestions: { doctor: Entity; slots: string[] }[] }>(
-    suggestionsUrl,
-  );
-
-  const suggestions = suggestionData?.suggestions || [];
-
-  // If a specific doctor is selected, get slots for that doctor; otherwise aggregate
-  const availableSlots: string[] = Array.from(
-    new Set(
-      suggestions
-        .filter((s) => !doctorId || s.doctor.id === doctorId)
-        .flatMap((s) => s.slots),
-    ),
-  ).sort();
-
-  // Divide slots into Morning (before 13:00) and Afternoon (13:00+)
-  const morningSlots = availableSlots.filter((s) => s < "13:00");
-  const afternoonSlots = availableSlots.filter((s) => s >= "13:00");
-
-  const upcomingDays = getUpcomingDays(14);
-  const contactPhone = catalog.clinic?.phone || "9596-3531";
+  const catalog = useResource<Catalog>("/api/public/catalog");
+  const doctors = catalog.data?.doctors ?? [];
+  const clinic = catalog.data?.clinic ?? {};
+  const minutes = Number(clinic.generalAppointmentMinutes) || 30;
+  const contactPhone = clinic.phone || "9596-3531";
   const contactTel = `tel:+976${contactPhone.replace(/\D/g, "").replace(/^976/, "")}`;
+  const selectedDoctor = doctors.find((d) => d.id === doctorId);
 
-  // Handle concern selection
-  function handleSelectConcern(concernId: string) {
-    setSelectedConcern(concernId);
-    const matched = findMatchingService(services, concernId);
-    setSelectedService(matched);
+  const doctorQuery: Record<string, string> = doctorId ? { doctorId } : {};
+  const calendar = useResource<{ dates: string[] }>(
+    `/api/public/calendar?${new URLSearchParams({
+      ...doctorQuery,
+      from: startDay,
+      days: String(DAY_COUNT),
+    })}`,
+  );
+  const openDays = new Set(calendar.data?.dates ?? []);
+  const slotsRequest = useResource<{ slots: string[] }>(
+    `/api/public/availability?${new URLSearchParams({ ...doctorQuery, date })}`,
+  );
+  const slots = slotsRequest.data?.slots ?? [];
+  const groups: [string, string[]][] = [
+    ["Өглөө", slots.filter((s) => s < "13:00")],
+    ["Үдээс хойш", slots.filter((s) => s >= "13:00")],
+  ];
+  const timeStillOpen = Boolean(time) && slots.includes(time);
+
+  function chooseDoctor(id: string) {
+    setDoctorId(id);
     setTime("");
-    setStep(2);
+  }
+  function chooseDate(value: string) {
+    setDate(value);
+    setTime("");
   }
 
-  // Handle specific service from 79-catalog browser
-  function handleSelectCustomService(srv: Entity) {
-    setSelectedService(srv);
-    setTime("");
-    setShowFullCatalog(false);
-    setStep(2);
-  }
-
-  // Submit fast booking
-  async function handleSubmitBooking(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setSubmitError("");
-
-    if (!name.trim() || name.trim().length < 2) {
-      setSubmitError("Та нэрээ оруулна уу.");
-      return;
-    }
     const cleanPhone = normalizePhone(phone);
-    if (!/^[6-9]\d{7}$/.test(cleanPhone)) {
-      setSubmitError(
-        "Утасны дугаараа 8 оронтой зөв оруулна уу (Жишээ: 99112233).",
+    if (name.trim().length < 2) return setSubmitError("Нэрээ оруулна уу.");
+    if (!/^[6-9]\d{7}$/.test(cleanPhone))
+      return setSubmitError(
+        "Утасны дугаараа 8 оронтойгоор зөв оруулна уу (жишээ: 99112233).",
       );
-      return;
-    }
-    if (!currentService) {
-      setSubmitError("Үйлчилгээ сонгогдоогүй байна.");
-      return;
-    }
-    if (!date || !time) {
-      setSubmitError("Өдөр болон цагаа сонгоно уу.");
-      return;
-    }
-
-    // Pick doctor: either selected doctor, or first doctor with this slot available
-    let chosenDoctorId = doctorId;
-    if (!chosenDoctorId) {
-      const match = suggestions.find((s) => s.slots.includes(time));
-      chosenDoctorId = match?.doctor.id || doctors[0]?.id || "";
-    }
-
+    if (!timeStillOpen) return setSubmitError("Сул цагаас сонгоно уу.");
     setSubmitting(true);
     try {
       const created = await api<{
         id: string;
         date: string;
         startTime: string;
+        doctorName?: string;
       }>("/api/public/booking", "POST", {
         name: name.trim(),
         phone: cleanPhone,
-        serviceId: currentService.id,
-        doctorId: chosenDoctorId,
+        ...(doctorId ? { doctorId } : {}),
         date,
         startTime: time,
         note: note.trim(),
@@ -230,465 +139,313 @@ export default function PublicClinic() {
         guardianName: "",
         guardianPhone: "",
       });
-
-      setBookingSuccess(created);
-      setStep(4);
+      setBooked(created);
     } catch (err) {
       setSubmitError(
         (err as Error).message || "Захиалга илгээхэд алдаа гарлаа.",
       );
+      slotsRequest.retry();
     } finally {
       setSubmitting(false);
     }
   }
 
-  return (
-    <div className="flow-30s-container" id="booking-flow">
-      {/* Step Progress Pills */}
-      {!bookingSuccess && (
-        <div className="flow-steps-indicator">
-          <div
-            className={`flow-step-item ${step === 1 ? "is-active" : step > 1 ? "is-done" : ""}`}
-          >
-            <span className="step-circle">{step > 1 ? "✓" : "1"}</span>
-            <span className="step-label">Зовиур / Чиглэл</span>
-          </div>
-          <div className="flow-step-divider" />
-          <div
-            className={`flow-step-item ${step === 2 ? "is-active" : step > 2 ? "is-done" : ""}`}
-          >
-            <span className="step-circle">{step > 2 ? "✓" : "2"}</span>
-            <span className="step-label">Өдөр & 30-мин Цаг</span>
-          </div>
-          <div className="flow-step-divider" />
-          <div className={`flow-step-item ${step === 3 ? "is-active" : ""}`}>
-            <span className="step-circle">3</span>
-            <span className="step-label">Нэр & Утас</span>
-          </div>
+  if (booked)
+    return (
+      <section className="booking-success-panel gb-success" aria-live="polite">
+        <div className="success-icon-badge">
+          <CheckCircle2 size={48} aria-hidden="true" />
         </div>
-      )}
-
-      {catalogError && <Feedback retry={retryCatalog}>{catalogError}</Feedback>}
-
-      {/* ================= STEP 1: 5 PRIMARY CONCERNS ================= */}
-      {step === 1 && (
-        <section className="booking-step-panel">
-          <div className="step-panel-header">
-            <span className="step-badge">
-              Алхам 1 / 3 · 30 секундын захиалга
-            </span>
-            <h2>Танд шүдний ямар тусламж хэрэгтэй вэ?</h2>
-            <p>Өөрт тохирох зовиур эсвэл үйлчилгээний чиглэлийг сонгоно уу.</p>
-          </div>
-
-          <div className="flow-concerns-grid">
-            {PRIMARY_CONCERNS.map((c) => {
-              const active = selectedConcern === c.id;
-              return (
-                <button
-                  type="button"
-                  key={c.id}
-                  className={`flow-concern-card ${active ? "is-selected" : ""}`}
-                  onClick={() => handleSelectConcern(c.id)}
-                >
-                  <span className="concern-card-icon">{c.icon}</span>
-                  <div className="concern-card-body">
-                    <span className="concern-card-title">{c.title}</span>
-                    <span className="concern-card-desc">{c.subtitle}</span>
-                  </div>
-                  <span className="concern-card-tag">{c.tag}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Toggle for Full 79 Services */}
-          <div className="flow-detailed-tariff-toggle">
-            <button
-              type="button"
-              className="btn-toggle-tariff"
-              onClick={() => setShowFullCatalog(!showFullCatalog)}
-            >
-              <span>↗ Үнийн дэлгэрэнгүй тариф харах (79 үйлчилгээ)</span>
-              {showFullCatalog ? (
-                <ChevronUp size={16} />
-              ) : (
-                <ChevronDown size={16} />
-              )}
-            </button>
-          </div>
-
-          {showFullCatalog && (
-            <div className="flow-expanded-browser">
-              <h4>Бүх 79 үйлчилгээнээс сонгох:</h4>
-              <ServiceBrowser
-                services={services}
-                loading={catalogLoading}
-                onSelect={handleSelectCustomService}
-              />
-            </div>
-          )}
-
-          <div className="flow-help-box">
-            <Phone size={16} />
-            <span>
-              Ямар үйлчилгээ сонгохоо мэдэхгүй байна уу? Бид зөвлөе:{" "}
-              <a href={contactTel}>9596-3531 залгах</a>
-            </span>
-          </div>
-        </section>
-      )}
-
-      {/* ================= STEP 2: DATE & 30-MIN TIME SLOTS ================= */}
-      {step === 2 && (
-        <section className="booking-step-panel">
-          <div className="step-panel-header">
-            <span className="step-badge">Алхам 2 / 3 · Өдөр, цагаа сонгох</span>
-            <h2>Боломжтой өдөр болон 30 минутын цагаа сонгоно уу</h2>
-          </div>
-
-          {/* Selected Concern Pill */}
-          <div className="selected-summary-pill">
-            <div className="summary-left">
-              <span className="pill-icon">
-                {PRIMARY_CONCERNS.find((c) => c.id === selectedConcern)?.icon ||
-                  "🩺"}
-              </span>
-              <div>
-                <strong>{currentService?.name || "Шүдний үзлэг"}</strong>
-                <small>
-                  Хугацаа: 30 минут · {money(currentService?.price || 0)}
-                </small>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-pill-change"
-              onClick={() => setStep(1)}
-            >
-              Өөрчлөх
-            </button>
-          </div>
-
-          {/* Doctor filter dropdown (optional) */}
-          <div className="flow-doctor-select-wrapper">
-            <label htmlFor="flow-doctor-select">
-              <Stethoscope size={16} />
-              <span>Үзүүлэх эмч:</span>
-            </label>
-            <select
-              id="flow-doctor-select"
-              value={doctorId}
-              onChange={(e) => {
-                setDoctorId(e.target.value);
-                setTime("");
-              }}
-            >
-              <option value="">Бүх эмч нар (Хамгийн ойрын сул цаг)</option>
-              {doctors.map((d) => (
-                <option value={d.id} key={d.id}>
-                  {d.name} · {d.specialty}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Horizontal Scroll Days */}
-          <div className="horizontal-days-container">
-            <div className="horizontal-days-scroll">
-              {upcomingDays.map((d) => {
-                const isSelected = date === d.date;
-                return (
-                  <button
-                    type="button"
-                    key={d.date}
-                    className={`day-pill-btn ${isSelected ? "is-selected" : ""}`}
-                    onClick={() => {
-                      setDate(d.date);
-                      setTime("");
-                    }}
-                  >
-                    <span className="day-weekday">{d.weekday}</span>
-                    <span className="day-number">{d.dayNumber}</span>
-                    <span className="day-badge">
-                      {d.isToday
-                        ? "Өнөөдөр"
-                        : d.isTomorrow
-                          ? "Маргааш"
-                          : d.month}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 30-Minute Time Slots Section */}
-          <div className="flow-time-slots-section">
-            <div className="slots-section-header">
-              <Clock size={16} />
-              <h4>{date} өдрийн 30 минутын боломжит цагууд:</h4>
-            </div>
-
-            {suggestionsLoading ? (
-              <div className="flow-slots-loading">
-                <Clock size={20} className="spin" /> Боломжит цагуудыг тооцоолж
-                байна…
-              </div>
-            ) : availableSlots.length === 0 ? (
-              <div className="flow-slots-empty">
-                <p>Энэ өдрийн цагууд захиалагдсан байна.</p>
-                <p>
-                  Дээрх хуанлигаас өөр өдөр сонгоно уу эсвэл шууд утсаар
-                  холбогдоно уу.
-                </p>
-                <a href={contactTel} className="button button-sm">
-                  📞 9596-3531 Залгах
-                </a>
-              </div>
-            ) : (
-              <div className="slots-groups-container">
-                {/* Morning Slots */}
-                {morningSlots.length > 0 && (
-                  <div className="slots-group">
-                    <span className="slots-group-title">
-                      ☀️ Өглөөний цагууд (09:00 - 12:30)
-                    </span>
-                    <div className="slots-grid">
-                      {morningSlots.map((s) => (
-                        <button
-                          type="button"
-                          key={s}
-                          className={`time-slot-btn ${time === s ? "is-selected" : ""}`}
-                          onClick={() => setTime(s)}
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Afternoon Slots */}
-                {afternoonSlots.length > 0 && (
-                  <div className="slots-group">
-                    <span className="slots-group-title">
-                      ⛅ Үдээс хойших цагууд (13:00 - 18:30)
-                    </span>
-                    <div className="slots-grid">
-                      {afternoonSlots.map((s) => (
-                        <button
-                          type="button"
-                          key={s}
-                          className={`time-slot-btn ${time === s ? "is-selected" : ""}`}
-                          onClick={() => setTime(s)}
-                        >
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Navigation */}
-          <div className="flow-nav-buttons">
-            <button
-              type="button"
-              className="flow-back-btn"
-              onClick={() => setStep(1)}
-            >
-              <ArrowLeft size={16} /> Буцах
-            </button>
-            <button
-              type="button"
-              className="button flow-continue-btn"
-              disabled={!time}
-              onClick={() => setStep(3)}
-            >
-              Үргэлжлүүлэх ({time ? `${time} цаг` : "Цагаа сонгоно уу"}){" "}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* ================= STEP 3: NAME & PHONE ONLY ================= */}
-      {step === 3 && (
-        <section className="booking-step-panel">
-          <div className="step-panel-header">
-            <span className="step-badge">Алхам 3 / 3 · Баталгаажуулах</span>
-            <h2>Захиалгын эзний мэдээлэл</h2>
-            <p>Бид таны цагийг утсаар баталгаажуулах болно.</p>
-          </div>
-
-          {/* Booking Summary Box */}
-          <div className="flow-booking-summary-box">
-            <div className="summary-row">
-              <span className="label">Үйлчилгээ:</span>
-              <strong>{currentService?.name || "Шүдний үзлэг"}</strong>
-            </div>
-            <div className="summary-row">
-              <span className="label">Огноо, Цаг:</span>
-              <strong className="text-emerald">
-                {date} өдөр · {time} цаг (30 минут)
+        <h2>Таны цаг амжилттай бүртгэгдлээ</h2>
+        <p className="success-subtitle">
+          Ресепшн <strong>{normalizePhone(phone)}</strong> дугаарт холбогдож
+          баталгаажуулна.
+        </p>
+        <div className="success-details-card">
+          <div className="success-detail-row">
+            <Calendar size={18} aria-hidden="true" />
+            <div>
+              <small>Огноо, цаг</small>
+              <strong>
+                {booked.date} · {booked.startTime}
               </strong>
             </div>
-            <div className="summary-row">
-              <span className="label">Эмч:</span>
-              <span>
-                {doctors.find((d) => d.id === doctorId)?.name ||
-                  "Хуваарьт сул эмч"}
-              </span>
-            </div>
-            <div className="summary-row">
-              <span className="label">Хаяг:</span>
-              <small>
-                БГД, 3, 4-р хороолол, Бичлийн автобусны буудал дээр, BB Dental
-              </small>
+          </div>
+          <div className="success-detail-row">
+            <Stethoscope size={18} aria-hidden="true" />
+            <div>
+              <small>Эмч</small>
+              <strong>
+                {booked.doctorName || selectedDoctor?.name || "Хуваарьт сул эмч"}
+              </strong>
             </div>
           </div>
-
-          {submitError && (
-            <div className="flow-error-alert" role="alert">
-              {submitError}
+          {clinic.address && (
+            <div className="success-detail-row">
+              <MapPin size={18} aria-hidden="true" />
+              <div>
+                <small>Хаяг</small>
+                <span>{clinic.address}</span>
+              </div>
             </div>
           )}
+        </div>
+        <p className="gb-muted">
+          Цагаа өөрчлөх, цуцлах бол эмнэлэг рүү залгана уу.
+        </p>
+        <div className="success-actions">
+          <Link href="/" className="button">
+            Нүүр хуудас
+          </Link>
+          <a href={contactTel} className="button button-outline">
+            <Phone size={16} aria-hidden="true" /> {contactPhone}
+          </a>
+        </div>
+      </section>
+    );
 
-          <form onSubmit={handleSubmitBooking} className="flow-contact-form">
-            <div className="form-group">
-              <label htmlFor="patient-name">
-                <User size={16} /> Таны нэр <span className="req">*</span>
-              </label>
-              <input
-                id="patient-name"
-                type="text"
-                required
-                minLength={2}
-                placeholder="Жишээ: Болд"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoFocus
-              />
-            </div>
+  return (
+    <div className="gb-container" id="booking-flow">
+      <header className="gb-header">
+        <h1>Цаг захиалах</h1>
+        <p>
+          Ерөнхий үзлэгийн цаг · {minutes} минут. Эмч, өдөр, цагаа сонгоод
+          нэр, утсаа үлдээгээрэй.
+        </p>
+      </header>
 
-            <div className="form-group">
-              <label htmlFor="patient-phone">
-                <Phone size={16} /> Утасны дугаар <span className="req">*</span>
-              </label>
-              <input
-                id="patient-phone"
-                type="tel"
-                required
-                pattern="[0-9 +\-]{8,15}"
-                placeholder="Жишээ: 88112233 эсвэл 99112233"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-              />
-              <span className="form-hint">
-                Захиалгын баталгаажуулалт энэ дугаарт ирнэ.
+      {catalog.error && (
+        <Feedback retry={catalog.retry}>{catalog.error}</Feedback>
+      )}
+
+      <section className="gb-section" aria-labelledby="gb-doctor-title">
+        <h2 id="gb-doctor-title">
+          <span className="gb-step">1</span> Эмч
+        </h2>
+        <div
+          className="gb-doctor-grid"
+          role="radiogroup"
+          aria-label="Эмч сонгох"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!doctorId}
+            className={`gb-doctor ${!doctorId ? "is-selected" : ""}`}
+            onClick={() => chooseDoctor("")}
+          >
+            <span className="gb-doctor-avatar" aria-hidden="true">
+              <Users size={22} />
+            </span>
+            <span className="gb-doctor-text">
+              <strong>Аль ч эмч</strong>
+              <small>Хамгийн ойрын сул цаг</small>
+            </span>
+          </button>
+          {catalog.loading &&
+            [0, 1, 2].map((i) => (
+              <span key={i} className="gb-doctor gb-skeleton" />
+            ))}
+          {doctors.map((d) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={doctorId === d.id}
+              key={d.id}
+              className={`gb-doctor ${doctorId === d.id ? "is-selected" : ""}`}
+              onClick={() => chooseDoctor(String(d.id))}
+            >
+              <span
+                className="gb-doctor-avatar"
+                aria-hidden="true"
+                style={
+                  d.imageUrl
+                    ? {
+                        backgroundImage: `url("${String(d.imageUrl).replace(/["\\\n]/g, "")}")`,
+                      }
+                    : undefined
+                }
+              >
+                {!d.imageUrl && <Stethoscope size={22} />}
               </span>
-            </div>
+              <span className="gb-doctor-text">
+                <strong>{d.name}</strong>
+                <small>{d.specialty}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
-            <div className="form-group">
-              <label htmlFor="patient-note">
-                Нэмэлт тэмдэглэл / Зовиур (заавал биш)
-              </label>
-              <textarea
-                id="patient-note"
-                rows={2}
-                placeholder="Жишээ: Баруун дээд араа хүйтэн усанд янгинаж байна…"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-
-            {/* Back Button */}
-            <div className="form-action-links">
+      <section className="gb-section" aria-labelledby="gb-day-title">
+        <h2 id="gb-day-title">
+          <span className="gb-step">2</span> Өдөр
+        </h2>
+        <div className="gb-days" role="radiogroup" aria-label="Өдөр сонгох">
+          {days.map((d) => {
+            const open = calendar.loading || openDays.has(d.date);
+            return (
               <button
                 type="button"
-                className="flow-back-btn"
-                onClick={() => setStep(2)}
+                role="radio"
+                aria-checked={date === d.date}
+                key={d.date}
+                disabled={!open}
+                className={`day-pill-btn ${date === d.date ? "is-selected" : ""}`}
+                aria-label={`${d.date}${open ? "" : " — сул цаггүй"}`}
+                onClick={() => chooseDate(d.date)}
               >
-                <ArrowLeft size={16} /> Өдөр, цаг солих
+                <span className="day-weekday">{d.weekday}</span>
+                <span className="day-number">{d.dayNumber}</span>
+                <span className="day-badge">{d.label}</span>
               </button>
-            </div>
+            );
+          })}
+        </div>
+        {calendar.error && (
+          <Feedback retry={calendar.retry}>{calendar.error}</Feedback>
+        )}
+      </section>
 
-            {/* Sticky Bottom Bar on Mobile */}
-            <div className="sticky-booking-bottom-bar">
-              <div className="sticky-bottom-summary">
-                <span className="sticky-item-date">
-                  {date} · {time}
-                </span>
-                <span className="sticky-item-service">
-                  {currentService?.name}
-                </span>
-              </div>
-              <button
-                type="submit"
-                className="sticky-confirm-btn"
-                disabled={submitting}
-              >
-                {submitting ? "Бүртгэж байна…" : "🟢 ЦАГ БАТАЛГААЖУУЛАХ"}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
-
-      {/* ================= STEP 4: SUCCESS CONFIRMATION ================= */}
-      {bookingSuccess && (
-        <section className="booking-success-panel" aria-live="polite">
-          <div className="success-icon-badge">
-            <CheckCircle2 size={48} />
+      <section className="gb-section" aria-labelledby="gb-time-title">
+        <h2 id="gb-time-title">
+          <span className="gb-step">3</span> Сул цаг <small>{date}</small>
+        </h2>
+        {slotsRequest.error ? (
+          <Feedback retry={slotsRequest.retry}>{slotsRequest.error}</Feedback>
+        ) : slotsRequest.loading ? (
+          <div className="gb-slots-grid" aria-busy="true">
+            {Array.from({ length: 8 }, (_, i) => (
+              <span key={i} className="time-slot-btn gb-skeleton" />
+            ))}
           </div>
-          <h2>Таны захиалга амжилттай бүртгэгдлээ!</h2>
-          <p className="success-subtitle">
-            Ресепшн таны <strong>{phone}</strong> дугаарт удахгүй холбогдож
-            баталгаажуулна.
-          </p>
-
-          <div className="success-details-card">
-            <div className="success-detail-row">
-              <Calendar size={18} />
-              <div>
-                <small>Үзлэгийн огноо & цаг</small>
-                <strong>
-                  {bookingSuccess.date} өдөр · {bookingSuccess.startTime} цаг
-                </strong>
-              </div>
-            </div>
-            <div className="success-detail-row">
-              <Sparkles size={18} />
-              <div>
-                <small>Сонгосон үйлчилгээ</small>
-                <strong>{currentService?.name}</strong>
-              </div>
-            </div>
-            <div className="success-detail-row">
-              <MapPin size={18} />
-              <div>
-                <small>Эмнэлгийн хаяг</small>
-                <span>
-                  БГД, 3, 4-р хороолол, Бичлийн автобусны буудал дээр,
-                  Азифармтай байр 3 давхар
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="success-actions">
-            <Link href="/" className="button">
-              Нүүр хуудас руу буцах
-            </Link>
-            <a href={contactTel} className="button button-outline">
-              <Phone size={16} /> 9596-3531 Лавлах
+        ) : slots.length === 0 ? (
+          <div className="gb-empty" role="status">
+            <p>
+              Энэ өдөр сул цаг алга. Өөр өдөр эсвэл «Аль ч эмч»-ийг сонгоно
+              уу.
+            </p>
+            <a href={contactTel} className="button button-sm">
+              <Phone size={14} aria-hidden="true" /> {contactPhone} залгах
             </a>
           </div>
-        </section>
-      )}
+        ) : (
+          groups.map(([label, list]) =>
+            list.length ? (
+              <div className="gb-slot-group" key={label}>
+                <span className="gb-slot-label">{label}</span>
+                <div
+                  className="gb-slots-grid"
+                  role="radiogroup"
+                  aria-label={`${label} цагууд`}
+                >
+                  {list.map((s) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={time === s}
+                      key={s}
+                      className={`time-slot-btn ${time === s ? "is-selected" : ""}`}
+                      onClick={() => setTime(s)}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null,
+          )
+        )}
+      </section>
+
+      <form
+        className="gb-section gb-form"
+        onSubmit={submit}
+        aria-labelledby="gb-info-title"
+        noValidate
+      >
+        <h2 id="gb-info-title">
+          <span className="gb-step">4</span> Таны мэдээлэл
+        </h2>
+        <div className="gb-fields">
+          <label className="form-group">
+            <span>
+              <User size={16} aria-hidden="true" /> Нэр{" "}
+              <span className="req">*</span>
+            </span>
+            <input
+              type="text"
+              autoComplete="name"
+              required
+              minLength={2}
+              maxLength={100}
+              placeholder="Жишээ: Болд"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label className="form-group">
+            <span>
+              <Phone size={16} aria-hidden="true" /> Утасны дугаар{" "}
+              <span className="req">*</span>
+            </span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              maxLength={15}
+              placeholder="99112233"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+            />
+          </label>
+          <label className="form-group gb-wide">
+            <span>
+              <MessageSquareText size={16} aria-hidden="true" /> Гомдол /
+              тайлбар <small>(заавал биш)</small>
+            </span>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              placeholder="Юу хийлгэх гэж байгаа, юу зовоож байгаагаа бичиж болно…"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
+        </div>
+
+        {submitError && (
+          <div className="flow-error-alert" role="alert">
+            {submitError}
+          </div>
+        )}
+
+        <div className="gb-confirm">
+          <div className="gb-summary" aria-live="polite">
+            <Clock size={16} aria-hidden="true" />
+            <span>
+              {timeStillOpen ? (
+                <>
+                  <strong>
+                    {date} · {time}
+                  </strong>{" "}
+                  · {selectedDoctor?.name || "Аль ч эмч"} · {minutes} мин
+                </>
+              ) : (
+                "Цагаа сонгоно уу"
+              )}
+            </span>
+          </div>
+          <button
+            type="submit"
+            className="button gb-submit"
+            disabled={submitting || !timeStillOpen}
+          >
+            {submitting ? "Бүртгэж байна…" : "Цаг баталгаажуулах"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }

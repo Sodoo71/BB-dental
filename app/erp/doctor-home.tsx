@@ -18,6 +18,7 @@ import {
 import { clinicTimestamp, today } from "@/lib/domain";
 import { patientAge } from "@/lib/patient-demographics";
 import { useUser } from "./shell";
+import { serviceLabel } from "@/lib/booking-rules";
 import { api, Badge, Feedback, useResource, type Entity } from "./ui";
 
 type Visit = {
@@ -28,7 +29,7 @@ type Visit = {
   status: string;
   note: string;
   patient: { id: string; name: string };
-  service: { name: string };
+  service?: { name: string } | null;
 };
 
 type Summary = {
@@ -236,7 +237,7 @@ export default function DoctorHome() {
                         </span>
                         <span className="doctor-home-patient-text">
                           <strong>{item.patient.name}</strong>
-                          <small>{item.service.name}</small>
+                          <small>{serviceLabel(item.service)}</small>
                         </span>
                         <span className="doctor-home-visit-action">
                           <time>{item.startTime}</time>
@@ -275,7 +276,7 @@ export default function DoctorHome() {
                   <dl className="doctor-home-detail">
                     <div>
                       <dt>Үйлчилгээ</dt>
-                      <dd>{visit.service.name}</dd>
+                      <dd>{serviceLabel(visit.service)}</dd>
                     </div>
                     <div>
                       <dt>Үзлэгийн цаг</dt>
@@ -467,7 +468,7 @@ export default function DoctorHome() {
                         <span>
                           <strong>{item.patient.name}</strong>
                           <small>
-                            {item.service.name} · {shortDate(item.date)},{" "}
+                            {serviceLabel(item.service)} · {shortDate(item.date)},{" "}
                             {item.startTime}
                           </small>
                         </span>

@@ -1,4 +1,5 @@
 "use client";
+import { serviceLabel } from "@/lib/booking-rules";
 import { useState } from "react";
 import {
   Feedback,
@@ -63,7 +64,7 @@ export default function DoctorDetail({ id }: { id: string }) {
       <h3>Үзлэгийн түүх</h3>
       {data.appointments.map((a) => (
         <p key={a.id}>
-          {a.date} · {a.startTime} · {a.patient?.name} · {a.service?.name} ·{" "}
+          {a.date} · {a.startTime} · {a.patient?.name} · {serviceLabel(a.service)} ·{" "}
           {statusNames[a.status!]}
         </p>
       ))}

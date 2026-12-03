@@ -126,6 +126,7 @@ model Service {
   description  String        @default("")
   price        Int
   duration     Int           @default(30)
+  durationConfigured Boolean @default(false)
   doctorIds    String[]      @default([])
   active       Boolean       @default(true)
   sortOrder    Int           @default(0)
@@ -164,8 +165,8 @@ model Appointment {
   patient     Patient           @relation(fields: [patientId], references: [id])
   doctorId    String
   doctor      Doctor            @relation(fields: [doctorId], references: [id])
-  serviceId   String
-  service     Service           @relation(fields: [serviceId], references: [id])
+  serviceId   String?
+  service     Service?          @relation(fields: [serviceId], references: [id])
   date        String
   startTime   String
   endTime     String

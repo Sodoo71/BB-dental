@@ -87,6 +87,15 @@ export const collectionSchema = z
     (d) => d.allocations.reduce((s, a) => s + a.amount, 0) === d.amount,
     "Төлбөрийн хуваарилалтын нийлбэр төлөх дүнтэй тэнцүү байна.",
   );
+const invoiceLine = z.object({
+  serviceId: z.string().uuid(),
+  treatmentId: z.string().uuid().optional(),
+  quantity: z.coerce.number().int().min(1).max(100),
+});
+export const invoiceAddItemsSchema = z.object({
+  id: z.string().min(1).max(100),
+  items: z.array(invoiceLine).min(1).max(100),
+});
 export const invoiceSchema = z.object({
   patientId: z.string().uuid(),
   appointmentId: z.string().uuid().optional(),

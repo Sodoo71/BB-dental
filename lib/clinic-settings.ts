@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError } from "./http";
 import { isCloudinaryImage } from "./cloudinary";
+import { validDuration } from "./tariff-import";
 export const publicSettingKeys = [
   "clinicName",
   "phone",
@@ -16,6 +17,7 @@ export const publicSettingKeys = [
   "copyrightText",
   "facebookUrl",
   "instagramUrl",
+  "generalAppointmentMinutes",
 ] as const;
 export const editableSettingKeys = [
   ...publicSettingKeys,
@@ -32,6 +34,11 @@ export function settingValue(key: string, value: string) {
     );
   if (key === "scheduleLockDays" && !/^(?:[0-9]|[1-8][0-9]|90)$/.test(result))
     throw new ApiError(400, "Хуваарь хамгаалах хугацаа 0–90 хоног байна.");
+  if (key === "generalAppointmentMinutes" && !validDuration(Number(result)))
+    throw new ApiError(
+      400,
+      "Ерөнхий цагийн хугацаа 5–480 минут, 5-д хуваагддаг байна.",
+    );
   if (key === "email" && result)
     result = z.email("Имэйл буруу байна.").parse(result);
   if (["facebookUrl", "instagramUrl"].includes(key) && result)

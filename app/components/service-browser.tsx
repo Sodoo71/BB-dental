@@ -156,7 +156,8 @@ export default function ServiceBrowser({
             <Link
               key={s.id}
               className="service-browser-item"
-              href={`/booking?service=${encodeURIComponent(s.id)}`}
+              href="/booking"
+              aria-label={`${s.name} — цаг захиалах`}
             >
               {content}
             </Link>

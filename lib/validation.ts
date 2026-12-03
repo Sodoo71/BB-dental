@@ -1,3 +1,4 @@
+import { validDuration } from "./tariff-import";
 import { z } from "zod";
 import {
   dateSchema,
@@ -22,8 +23,29 @@ export const serviceSchema = z.object({
     ])
     .default(""),
   price: moneySchema,
-  duration: z.coerce.number().int().min(15).max(480),
+  duration: z.coerce
+    .number()
+    .int()
+    .refine(validDuration, "Хугацаа 5–480 минут, 5-д хуваагддаг байна."),
   active: z.boolean().default(true),
+});
+export const serviceBulkSchema = z.object({
+  items: z
+    .array(
+      z
+        .object({
+          id: z.string().uuid(),
+          duration: z.coerce
+            .number()
+            .int()
+            .refine(validDuration, "Хугацаа 5–480 минут, 5-д хуваагддаг байна.")
+            .optional(),
+          active: z.boolean().optional(),
+        })
+        .refine((i) => i.duration !== undefined || i.active !== undefined, "Өөрчлөлт алга."),
+    )
+    .min(1)
+    .max(500),
 });
 export const patientSchema = z.object({
   name: text,

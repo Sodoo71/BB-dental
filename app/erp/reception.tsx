@@ -1,4 +1,5 @@
 "use client";
+import { serviceLabel } from "@/lib/booking-rules";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -27,6 +28,7 @@ import {
   type Field,
 } from "./ui";
 import { AppointmentForm, CalendarView } from "./workspace";
+import ServicePicker from "./service-picker";
 import ReceptionPOS, { CheckoutForm, Receipt } from "./reception-pos";
 import type { PaymentOption } from "./payment-method-settings";
 import { ExportDocument, useClinicCsv } from "./export-document";
@@ -390,7 +392,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
         (!doctorId || a.doctorId === doctorId) &&
         (!status || a.status === status) &&
         (!search ||
-          `${a.patient?.name} ${a.patient?.phone} ${a.patientId} ${a.service?.name}`
+          `${a.patient?.name} ${a.patient?.phone} ${a.patientId} ${serviceLabel(a.service)}`
             .toLowerCase()
             .includes(search.toLowerCase())),
     )
@@ -434,7 +436,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
             </td>
             <td>
               {a.doctor?.name}
-              <small>{a.service?.name}</small>
+              <small>{serviceLabel(a.service)}</small>
             </td>
             <td>
               <Badge value={a.status || ""} />
@@ -990,7 +992,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                       <td>
                         {e.doctor?.name}
                         <small>
-                          {e.appointment?.service?.name || "Цаггүй үзлэг"}
+                          {e.appointment ? serviceLabel(e.appointment.service) : "Цаггүй үзлэг"}
                         </small>
                         <small>{e.appointment?.startTime || "Цаггүй"}</small>
                       </td>
@@ -1080,10 +1082,12 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   onSaved={refresh}
                   onBusyChange={setBusy}
                   onInvoice={setInvoiceId}
-                  onNewInvoice={(id) =>
+                  onNewInvoice={(id, appointmentId) =>
                     setModal({
                       kind: "invoice",
-                      initial: id ? { patientId: id } : undefined,
+                      initial: id
+                        ? { patientId: id, ...(appointmentId ? { appointmentId } : {}) }
+                        : undefined,
                     })
                   }
                 />
@@ -1495,7 +1499,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               </p>
               <p>
                 {modal.item?.doctor?.name} · {modal.item?.startTime} ·{" "}
-                {modal.item?.service?.name}
+                {serviceLabel(modal.item?.service)}
               </p>
               <EntityForm
                 fields={[
@@ -1699,7 +1703,7 @@ function DashboardOperations({
                 </button>
                 <small>
                   {q.doctor?.name} ·{" "}
-                  {q.appointment?.service?.name || "Цаггүй үзлэг"}
+                  {q.appointment ? serviceLabel(q.appointment.service) : "Цаггүй үзлэг"}
                 </small>
               </div>
               <WaitingTime arrivedAt={q.arrivedAt} />
@@ -1872,7 +1876,7 @@ function PatientProfile({
                   </td>
                   <td>
                     {a.doctor?.name}
-                    <small>{a.service?.name}</small>
+                    <small>{serviceLabel(a.service)}</small>
                   </td>
                   <td>
                     <Badge value={a.status!} />
@@ -1967,7 +1971,6 @@ function InvoiceForm({
       price: number;
     }[]
   >([]);
-  const [serviceId, setServiceId] = useState(options.services[0]?.id || "");
   const unbilled = useResource<{ items: (Entity & { amount: number })[] }>(
     patientId ? `/api/reception/unbilled?patientId=${patientId}` : null,
   );
@@ -2003,7 +2006,7 @@ function InvoiceForm({
           ) : unbilled.data?.items.length ? (
             unbilled.data.items.map((t) => (
               <p key={t.id}>
-                {t.date} · {t.service?.name} · {t.doctor?.name} ·{" "}
+                {t.date} · {serviceLabel(t.service)} · {t.doctor?.name} ·{" "}
                 {money(t.amount)}{" "}
                 <button
                   className="erp-secondary"
@@ -2028,44 +2031,38 @@ function InvoiceForm({
           ) : (
             <p>Нэхэмжлээгүй эмчилгээ байхгүй.</p>
           )}
-          <div className="reception-filters">
-            <label>
-              Зөвшөөрөгдсөн үйлчилгээ
-              <select
-                value={serviceId}
-                onChange={(e) => setServiceId(e.target.value)}
-              >
-                {options.services.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} · {money(s.price!)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              className="erp-secondary"
-              onClick={() => {
-                const s = options.services.find((s) => s.id === serviceId);
-                if (s)
-                  setItems([
-                    ...items,
-                    {
-                      serviceId,
-                      quantity: 1,
-                      description: s.name!,
-                      price: s.price!,
-                    },
-                  ]);
-              }}
-            >
-              Нэмэх
-            </button>
-          </div>
-          <Table headers={["Үйлчилгээ", "Дүн", ""]}>
+          <h3>Хийгдсэн үйлчилгээ нэмэх</h3>
+          <ServicePicker
+            services={options.services}
+            onAdd={(s, quantity) =>
+              setItems((current) => {
+                const existing = current.findIndex(
+                  (i) => i.serviceId === s.id && !i.treatmentId,
+                );
+                if (existing >= 0)
+                  return current.map((i, n) =>
+                    n === existing
+                      ? { ...i, quantity: Math.min(100, i.quantity + quantity) }
+                      : i,
+                  );
+                return [
+                  ...current,
+                  {
+                    serviceId: s.id!,
+                    quantity,
+                    description: s.name!,
+                    price: s.price!,
+                  },
+                ];
+              })
+            }
+          />
+          <Table headers={["Үйлчилгээ", "Тоо", "Дүн", ""]}>
             {items.map((i, index) => (
               <tr key={index}>
                 <td>{i.description}</td>
-                <td>{money(i.price)}</td>
+                <td>{i.quantity}</td>
+                <td>{money(i.price * i.quantity)}</td>
                 <td>
                   <button
                     className="erp-secondary"
@@ -2081,7 +2078,9 @@ function InvoiceForm({
           </Table>
           <p>
             Нийлбэр:{" "}
-            <strong>{money(items.reduce((s, i) => s + i.price, 0))}</strong>
+            <strong>
+              {money(items.reduce((s, i) => s + i.price * i.quantity, 0))}
+            </strong>
           </p>
           <EntityForm
             fields={[
@@ -2136,6 +2135,9 @@ function InvoiceDetail({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [discountInput, setDiscountInput] = useState("");
+  const serviceOptions = useResource<{ services: Entity[] }>(
+    "/api/erp/options",
+  );
   useModalGuard(busy);
   if (request.error)
     return <Feedback retry={request.retry}>{request.error}</Feedback>;
@@ -2244,6 +2246,30 @@ function InvoiceDetail({
         <p>Энэ баримт нь дотоод төлбөрийн бүртгэл.</p>
       </ExportDocument>
       {error && <Feedback>{error}</Feedback>}
+      {i.status === "DRAFT" && serviceOptions.data && (
+        <section className="reception-no-print invoice-add-services">
+          <h3>Хийгдсэн үйлчилгээ нэмэх</h3>
+          <ServicePicker
+            services={serviceOptions.data.services}
+            disabled={busy}
+            onAdd={async (s, quantity) => {
+              setBusy(true);
+              setError("");
+              try {
+                await api("/api/reception/invoice-add-items", "POST", {
+                  id,
+                  items: [{ serviceId: s.id, quantity }],
+                });
+                onSaved();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </section>
+      )}
       <div className="reception-actions reception-no-print">
         {i.status === "DRAFT" ? (
           <label className="reception-discount-field">
