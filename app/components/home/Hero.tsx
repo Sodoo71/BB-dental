@@ -1,5 +1,6 @@
 "use client";
 
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import Link from "next/link";
 import { ArrowUpRight, Phone, CheckCircle2 } from "lucide-react";
 import { ClinicLogo } from "../clinic-branding";
@@ -68,7 +69,7 @@ export default function Hero({
             // Cloudinary image chosen in admin settings.
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={imageUrl}
+              src={cloudinaryUrl(imageUrl, { width: 1120, height: 840 })}
               alt={clinicName}
               className="hero-image"
               width={560}

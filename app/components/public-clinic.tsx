@@ -1,5 +1,6 @@
 "use client";
 
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -261,7 +262,7 @@ export default function PublicClinic() {
                 style={
                   d.imageUrl
                     ? {
-                        backgroundImage: `url("${String(d.imageUrl).replace(/["\\\n]/g, "")}")`,
+                        backgroundImage: `url("${cloudinaryUrl(String(d.imageUrl), { width: 96, height: 96 }).replace(/["\\\n]/g, "")}")`,
                       }
                     : undefined
                 }

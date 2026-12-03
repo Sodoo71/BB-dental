@@ -8,7 +8,11 @@ export async function GET() {
     await connection();
     const settings = databaseConfigured()
       ? await db.setting.findMany({
-          where: { key: { in: ["logoUrl", "clinicName", "phone", "address"] } },
+          where: {
+            key: {
+              in: ["logoUrl", "clinicName", "phone", "address", "doctorDashboardImageUrl"],
+            },
+          },
         })
       : [];
     const values = Object.fromEntries(settings.map((s) => [s.key, s.value]));
@@ -20,6 +24,11 @@ export async function GET() {
         values.logoUrl && isCloudinaryImage(values.logoUrl)
           ? values.logoUrl
           : "/images/default-logo.png",
+      // Empty → the ERP falls back to its bundled picture.
+      doctorDashboardImageUrl:
+        values.doctorDashboardImageUrl && isCloudinaryImage(values.doctorDashboardImageUrl)
+          ? values.doctorDashboardImageUrl
+          : "",
     });
   });
 }

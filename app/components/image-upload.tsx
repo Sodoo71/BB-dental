@@ -1,4 +1,5 @@
 "use client";
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useState, useRef } from "react";
 import { UploadCloud, X, ImageIcon } from "lucide-react";
 import Image from "next/image";
@@ -21,7 +22,7 @@ export default function ImageUpload({
       <div className="image-upload-preview">
         {value ? (
           <Image
-            src={value}
+            src={cloudinaryUrl(value, { width: 480, crop: "limit" })}
             alt="Оруулсан зургийн урьдчилсан харагдац"
             fill
             unoptimized

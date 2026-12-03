@@ -1,5 +1,6 @@
 "use client";
 
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import Image from "next/image";
 import { useState, type ReactNode } from "react";
 
@@ -17,7 +18,7 @@ export default function UserAvatar({
   const [failedUrl, setFailedUrl] = useState("");
   return imageUrl && imageUrl !== failedUrl ? (
     <Image
-      src={imageUrl}
+      src={cloudinaryUrl(imageUrl, { width: size * 2, height: size * 2 })}
       alt={`${name} профайлын зураг`}
       width={size}
       height={size}

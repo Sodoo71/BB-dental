@@ -25,6 +25,7 @@ export const publicSettingKeys = [
   "heroSubtitle",
   "heroImageUrl",
   "featuredServiceIds",
+  "doctorDashboardImageUrl",
 ] as const;
 export const editableSettingKeys = [
   ...publicSettingKeys,
@@ -55,7 +56,11 @@ export function settingValue(key: string, value: string) {
       .parse(result);
   if (key === "logoUrl" && result && !isCloudinaryImage(result))
     throw new ApiError(400, "Логог Cloudinary upload-аар оруулна уу.");
-  if (key === "heroImageUrl" && result && !isCloudinaryImage(result))
+  if (
+    ["heroImageUrl", "doctorDashboardImageUrl"].includes(key) &&
+    result &&
+    !isCloudinaryImage(result)
+  )
     throw new ApiError(400, "Нүүр зургийг Cloudinary upload-аар оруулна уу.");
   if (key === "heroTitle" && result.length > 160)
     throw new ApiError(400, "Гарчиг 160 тэмдэгтээс ихгүй.");

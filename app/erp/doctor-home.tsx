@@ -18,6 +18,7 @@ import {
 import { clinicTimestamp, today } from "@/lib/domain";
 import { patientAge } from "@/lib/patient-demographics";
 import { useUser } from "./shell";
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { serviceLabel } from "@/lib/booking-rules";
 import { api, Badge, Feedback, useResource, type Entity } from "./ui";
 
@@ -80,6 +81,7 @@ export default function DoctorHome() {
   const [year, monthIndex] = month.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(year, monthIndex, 0)).getUTCDate();
   const first = (asDate(month + "-01").getUTCDay() + 6) % 7;
+  const branding = useResource<{ doctorDashboardImageUrl?: string }>("/api/branding");
   const summary = useResource<Summary>(
     "/api/erp/dashboard?period=day&view=doctor-home&doctorId=me",
     refresh,
@@ -173,7 +175,10 @@ export default function DoctorHome() {
             aria-labelledby="doctor-overview-heading"
           >
             <Image
-              src="/images/doctor-overview.webp"
+              src={
+                cloudinaryUrl(branding.data?.doctorDashboardImageUrl, { width: 1400, crop: "limit" }) ||
+                "/images/doctor-overview.webp"
+              }
               alt=""
               fill
               unoptimized

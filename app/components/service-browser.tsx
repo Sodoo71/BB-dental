@@ -1,4 +1,5 @@
 "use client";
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -120,7 +121,7 @@ export default function ServiceBrowser({
                 {s.imageUrl && (
                   <Image
                     className="service-browser-thumbnail"
-                    src={s.imageUrl}
+                    src={cloudinaryUrl(s.imageUrl, { width: 104, height: 104 })}
                     width={52}
                     height={52}
                     unoptimized

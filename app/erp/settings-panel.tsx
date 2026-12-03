@@ -52,6 +52,7 @@ const defaults: Record<string, string> = {
   heroSubtitle: "",
   heroImageUrl: "",
   featuredServiceIds: "[]",
+  doctorDashboardImageUrl: "",
 };
 type TelegramStatus = {
   configured: boolean;
@@ -268,6 +269,15 @@ function SettingsEditor({ settings }: { settings: { items: Entity[] } }) {
               <div className="settings-fields">
                 {field("reportTitle", "Тайлангийн гарчиг")}
               </div>
+              <h3>Эмчийн самбарын зураг</h3>
+              <ImageUpload
+                value={values.doctorDashboardImageUrl || ""}
+                purpose="hero"
+                onChange={(value) =>
+                  setValues((v) => ({ ...v, doctorDashboardImageUrl: value }))
+                }
+              />
+              <small>Хоосон бол системийн анхны зураг харагдана.</small>
             </section>
             </div>
           ) : (

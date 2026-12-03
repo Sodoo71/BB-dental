@@ -1,5 +1,6 @@
 "use client";
 
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Stethoscope, ChevronDown, ChevronUp, Sparkles, Shield, HeartHandshake } from "lucide-react";
@@ -62,7 +63,7 @@ export default function HomeCatalog() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     className="core-service-image"
-                    src={s.imageUrl}
+                    src={cloudinaryUrl(s.imageUrl, { width: 960, height: 600 })}
                     alt=""
                     width={480}
                     height={300}
@@ -130,7 +131,7 @@ export default function HomeCatalog() {
                   <div
                     className="doctor-photo"
                     style={{
-                      backgroundImage: `url("${d.imageUrl.replace(/["\\\n]/g, "")}")`,
+                      backgroundImage: `url("${cloudinaryUrl(d.imageUrl, { width: 640, height: 640 }).replace(/["\\\n]/g, "")}")`,
                     }}
                     role="img"
                     aria-label={d.name}
