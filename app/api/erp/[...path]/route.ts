@@ -81,6 +81,8 @@ import * as v from "@/lib/validation";
 import { reportData } from "@/lib/reports";
 import { adminDashboard } from "@/lib/admin-dashboard";
 import { allowedNavMode, navMetrics } from "@/lib/nav-metrics";
+import { doctorHome } from "@/lib/role-dashboards";
+import { invoiceBalance } from "@/lib/invoice-math";
 
 type Ctx = { params: Promise<{ path: string[] }> };
 const staff = ["ADMIN", "RECEPTION"] as const;
@@ -347,6 +349,11 @@ export async function GET(req: Request, ctx: Ctx) {
           select: { id: true, name: true, specialty: true },
         }),
       });
+    if (resource === "doctor-home") {
+      // Doctor dashboard: own appointments and patients only, no money.
+      if (!user.doctor) throw new ApiError(403, "Эмчийн профайл холбогдоогүй байна.");
+      return json(await doctorHome(user));
+    }
     if (resource === "nav-metrics") {
       // Navigation badges for the user's workspace (admins may request the
       // doctor/reception view they are covering).
@@ -355,7 +362,8 @@ export async function GET(req: Request, ctx: Ctx) {
     }
     if (resource === "admin-dashboard") {
       permit(user, resource, ["ADMIN"]);
-      return json(await adminDashboard());
+      const preset = z.enum(["today", "7d", "month", "custom"]).catch("month").parse(q.get("period"));
+      return json(await adminDashboard(undefined, { preset, from: q.get("from"), to: q.get("to") }));
     }
     if (resource === "dashboard") {
       if (user.role === "ADMIN" && q.get("view") !== "doctor-home")
@@ -492,7 +500,9 @@ export async function GET(req: Request, ctx: Ctx) {
     }
     if (resource === "patients" && user.role === "RECEPTION") {
       const select = { id: true, name: true, phone: true, birthDate: true, gender: true, guardianName: true, guardianPhone: true, address: true, allergies: true, active: true,
-        ...(id ? { appointments: { include: { doctor: { select: { name: true } }, service: { select: { name: true } } }, orderBy: { date: "desc" as const } }, payments: { orderBy: { createdAt: "desc" as const } } } : {}) };
+        ...(id ? { appointments: { include: { doctor: { select: { name: true } }, service: { select: { name: true } } }, orderBy: { date: "desc" as const } }, payments: { orderBy: { createdAt: "desc" as const } },
+          // Treatment summary only (no diagnosis/clinical notes); doctors' internal notes are never sent to reception.
+          treatments: { select: { id: true, date: true, service: { select: { name: true } }, doctor: { select: { name: true } } }, orderBy: { date: "desc" as const }, take: 20 } } : {}) };
       if (id) return json(await db.patient.findUniqueOrThrow({ where: { id }, select }));
       const where: Prisma.PatientWhereInput = { active: true, ...(search ? { OR: [{ name: { contains: search, mode: "insensitive" } }, { phone: { contains: search } }, { id: { contains: search } }] } : {}) };
       return json({ items: await db.patient.findMany({ where, select, take: 50, skip, orderBy: { name: "asc" } }), total: await db.patient.count({ where }) });
@@ -532,6 +542,20 @@ export async function GET(req: Request, ctx: Ctx) {
                 ? { payments: { orderBy: { date: "desc" } } }
                 : {}),
             },
+          }).then(async (patient) => {
+            if (!patient || user.role !== "DOCTOR") return patient;
+            // Doctors see the outstanding balance (read-only), not payments.
+            const invoices = await db.invoice.findMany({
+              where: { patientId: id, status: "FINALIZED" },
+              select: { total: true, payments: { where: { voidedAt: null }, select: { amount: true } } },
+            });
+            return {
+              ...patient,
+              balance: invoices.reduce(
+                (s, i) => s + invoiceBalance(i.total, i.payments.reduce((t, p) => t + p.amount, 0)),
+                0,
+              ),
+            };
           }),
         );
       }

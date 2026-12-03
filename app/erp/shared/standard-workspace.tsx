@@ -68,11 +68,36 @@ export function WorkspaceData({ module }: { module: string }) {
   const [reminderSendingId, setReminderSendingId] = useState<string | null>(
     null,
   );
+  // Deep links from dashboards: /erp/treatments?new=1&patient=…&appointment=…
+  // and /erp/appointments|calendar?new=1 open the matching form directly.
   const [form, setForm] = useState<{
     resource: string;
     item?: Entity;
     initial?: Record<string, unknown>;
-  } | null>(null);
+  } | null>(() => {
+    if (urlParams.get("new") !== "1") return null;
+    const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
+    if (module === "treatments")
+      return {
+        resource: "treatments",
+        initial: {
+          patientId: uuid(urlParams.get("patient")),
+          appointmentId: uuid(urlParams.get("appointment")),
+          doctorId: user.doctorId,
+        },
+      };
+    if (module === "appointments" || module === "calendar")
+      return {
+        resource: "appointments",
+        initial: {
+          ...(uuid(urlParams.get("patient")) ? { patientId: uuid(urlParams.get("patient")) } : {}),
+          ...(uuid(urlParams.get("doctor")) ? { doctorId: uuid(urlParams.get("doctor")) } : {}),
+          ...(dateSchema.safeParse(urlParams.get("date")).success ? { date: urlParams.get("date") } : {}),
+          ...(urlParams.get("time") ? { startTime: urlParams.get("time") } : {}),
+        },
+      };
+    return null;
+  });
   const [confirmation, setConfirmation] = useState<{
     item: Entity;
     kind: "delete" | "void";

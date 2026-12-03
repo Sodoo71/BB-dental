@@ -606,3 +606,164 @@
     font-size: 16px !important;
   }
 }
+
+/* ---------- Role dashboards ---------- */
+.role-dash {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.role-dash-greeting h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 4.5vw, 1.6rem);
+}
+.role-dash-greeting p {
+  margin: 4px 0 0;
+  color: var(--erp-muted, #64748b);
+}
+.role-dash-columns {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.role-dash-columns > * {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+@media (min-width: 1100px) {
+  .role-dash-columns {
+    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+  }
+}
+.dash-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dash-section > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dash-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+}
+.dash-section-count {
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-surface, #e8f4f2);
+  font-size: 12px;
+  text-align: center;
+}
+.dash-section-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.kpi-tone-warn {
+  color: #b45309;
+}
+.kpi-tone-ok {
+  color: #15803d;
+}
+.kpi-card small {
+  font-size: 12px;
+  color: var(--erp-muted, #64748b);
+}
+.next-patient-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--erp-accent, #0f766e);
+  color: var(--erp-on-accent, #fff);
+}
+.next-patient-banner strong {
+  font-size: 18px;
+}
+.current-patient {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid var(--erp-accent, #0f766e);
+  border-radius: 18px;
+  background: var(--surface, #fff);
+}
+.current-patient h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.current-patient .card-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.current-patient .card-actions > * {
+  min-height: 48px;
+}
+@media (max-width: 420px) {
+  .current-patient .card-actions {
+    grid-template-columns: 1fr;
+  }
+}
+.alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tag-chip {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--brand-surface, #e8f4f2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.load-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 120px;
+}
+.load-bars > div {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  align-self: end;
+  font-size: 11px;
+  color: var(--erp-muted, #64748b);
+}
+.load-bars .bar {
+  width: 100%;
+  max-width: 28px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--erp-accent, #0f766e);
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn-row > * {
+  min-height: 44px;
+}

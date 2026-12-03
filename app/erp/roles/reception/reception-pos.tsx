@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { CheckCircle, CreditCard } from "lucide-react";
 import { ExportDocument } from "../../shared/export-document";
@@ -421,8 +422,19 @@ export default function ReceptionPOS({
   onNewInvoice: (patientId?: string, appointmentId?: string) => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const params = useSearchParams();
+  const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : "");
   const [collecting, setCollecting] = useState(false);
-  const [patientId, setPatientId] = useState("");
+  // Dashboard «POS-д оруулах»: ?patient=…&visit=… preselects the patient and
+  // opens the invoice for that visit once.
+  const [patientId, setPatientId] = useState(() => uuid(params.get("patient")));
+  const visitParam = uuid(params.get("visit"));
+  const openedVisit = useRef("");
+  useEffect(() => {
+    if (!visitParam || !patientId || openedVisit.current === visitParam) return;
+    openedVisit.current = visitParam;
+    onNewInvoice(patientId, visitParam);
+  }, [visitParam, patientId, onNewInvoice]);
   const [invoiceId, setInvoiceId] = useState("");
   const [receiptId, setReceiptId] = useState("");
   const invoices = useResource<{

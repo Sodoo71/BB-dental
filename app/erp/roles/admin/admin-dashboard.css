@@ -242,3 +242,124 @@
     font-size: 12px;
   }
 }
+
+/* Mobile-first additions */
+.period-custom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.period-custom label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.period-custom input {
+  min-height: 44px;
+}
+.dash-period-label {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--erp-muted, #64748b);
+}
+.attention-card {
+  border-color: #fed7aa;
+  background: #fffbf5;
+}
+.attention-list,
+.attention-approvals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.attention-list a {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid #fde7c7;
+}
+.attention-list small {
+  color: var(--erp-muted, #64748b);
+}
+.attention-card h4,
+.rank-title {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+.attention-approvals li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.attention-approvals li > span:first-child {
+  display: grid;
+}
+.attention-approvals small {
+  color: var(--erp-muted, #64748b);
+}
+.attention-card .pending-registrations {
+  margin: 12px 0 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.revenue-chart svg {
+  display: block;
+  width: 100%;
+  height: 140px;
+}
+.revenue-chart rect {
+  fill: var(--erp-accent, #0f766e);
+}
+.revenue-chart rect:hover {
+  opacity: 0.75;
+}
+.revenue-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--erp-muted, #64748b);
+}
+.status-stack {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--erp-border, #e2e8f0);
+}
+.status-stack > span {
+  flex-basis: 0;
+  background: #94a3b8;
+}
+.status-stack .status-confirmed,
+.status-stack .status-completed {
+  background: #15803d;
+}
+.status-stack .status-pending,
+.status-stack .status-arrived {
+  background: #b45309;
+}
+.status-stack .status-no_show,
+.status-stack .status-cancelled {
+  background: #b91c1c;
+}
+.split-lists {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .split-lists {
+    grid-template-columns: 1fr 1fr;
+  }
+}

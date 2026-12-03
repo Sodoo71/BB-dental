@@ -48,8 +48,8 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Өдрийн тойм, үндсэн үзүүлэлтүүд.",
     defaultRoles: ["ADMIN", "DOCTOR", "RECEPTION"],
     sections: ["dashboard"],
-    erp: ["dashboard", "admin-dashboard", "nav-metrics", "options", "global-search", "intercom"],
-    reception: ["dashboard"],
+    erp: ["dashboard", "admin-dashboard", "doctor-home", "nav-metrics", "options", "global-search", "intercom"],
+    reception: ["dashboard", "home"],
     core: true,
   },
   {

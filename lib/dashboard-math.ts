@@ -77,3 +77,51 @@ export function utilization(booked: number, available: number) {
   if (available <= 0) return null;
   return Math.min(100, Math.round((booked / available) * 100));
 }
+
+export type PeriodPreset = "today" | "7d" | "month" | "custom";
+
+/**
+ * Selected period and the equal-length period right before it.
+ * custom: from..to (inclusive, at most 366 days, never in the future).
+ */
+export function periodRange(
+  preset: PeriodPreset,
+  today: string,
+  from?: string | null,
+  to?: string | null,
+): { current: DateWindow; previous: DateWindow; days: number } {
+  let start = today;
+  let end = today;
+  if (preset === "7d") start = addDays(today, -6);
+  else if (preset === "month") start = `${today.slice(0, 8)}01`;
+  else if (preset === "custom" && from && to && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to)) {
+    start = from <= to ? from : to;
+    end = from <= to ? to : from;
+    if (end > today) end = today;
+    if (start > end) start = end;
+    const maxStart = addDays(end, -365);
+    if (start < maxStart) start = maxStart;
+  }
+  const days = Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86_400_000) + 1;
+  return {
+    current: { from: start, to: end },
+    previous: { from: addDays(start, -days), to: addDays(start, -1) },
+    days,
+  };
+}
+
+/** Daily totals for every day in [from, to] (missing days are 0). */
+export function dailySeries(rows: readonly { date: string; amount: number }[], from: string, to: string) {
+  const totals = new Map<string, number>();
+  for (const r of rows) if (r.date >= from && r.date <= to) totals.set(r.date, (totals.get(r.date) ?? 0) + r.amount);
+  const out: { date: string; amount: number }[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push({ date: d, amount: totals.get(d) ?? 0 });
+  return out;
+}
+
+/** Share of no-shows among appointments that were due (0–100, 1 decimal). */
+export function noShowRate(statuses: readonly string[]) {
+  const due = statuses.filter((s) => ["COMPLETED", "NO_SHOW", "ARRIVED"].includes(s)).length;
+  if (!due) return null;
+  return Math.round((statuses.filter((s) => s === "NO_SHOW").length / due) * 1000) / 10;
+}

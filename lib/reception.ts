@@ -10,6 +10,7 @@ import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
 import { earliestAvailability } from "./availability-suggestions";
 import { apiModules } from "./modules";
+import { receptionHome } from "./role-dashboards";
 import {
   byAllocationIndex,
   invoiceAddItemsSchema,
@@ -678,6 +679,10 @@ export async function receptionData(
       include: invoiceInclude,
     });
     return { ...i, ...invoiceBalance(i) };
+  }
+  if (resource === "home") {
+    // Front-desk dashboard: today's work and the cashier's own session only.
+    return receptionHome(actor);
   }
   if (resource === "next-free-slot") {
     // Walk-in helper: the nearest open general-appointment time (today first).

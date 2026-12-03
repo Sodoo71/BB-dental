@@ -11,6 +11,10 @@ import {
   intervalMinutes,
   pctChange,
   periodWindows,
+  periodRange,
+  dailySeries,
+  noShowRate,
+  type PeriodPreset,
   utilization,
 } from "./dashboard-math";
 
@@ -23,9 +27,14 @@ const ACTIVE_STATUSES: AppointmentStatus[] = ["PENDING", "CONFIRMED", "ARRIVED",
  *   net of discount (lib/invoice-math.ts);
  * - service revenue = invoice lines with the invoice discount allocated.
  */
-export async function adminDashboard(day = clinicToday()) {
+export async function adminDashboard(
+  day = clinicToday(),
+  selection: { preset?: PeriodPreset; from?: string | null; to?: string | null } = {},
+) {
   const w = periodWindows(day);
-  const earliest = w.month.previous.from < w.week.previous.from ? w.month.previous.from : w.week.previous.from;
+  const range = periodRange(selection.preset ?? "month", day, selection.from, selection.to);
+  const seriesFrom = addDays(day, -29);
+  const earliest = [w.month.previous.from, w.week.previous.from, range.previous.from, seriesFrom].sort()[0];
   const thirtyDaysAgo = addDays(day, -30);
 
   const [
@@ -93,9 +102,40 @@ export async function adminDashboard(day = clinicToday()) {
     }),
   ]);
 
-  // Revenue per period with comparison.
   const sum = (from: string, to: string) =>
     payments.filter((p) => inWindow(p.date, { from, to })).reduce((s, p) => s + p.amount, 0);
+  const [periodAppointments, periodPatients, expenses, unlinkedDoctors, pendingLeaveList] = await Promise.all([
+    db.appointment.findMany({
+      where: { date: { gte: range.current.from, lte: range.current.to } },
+      select: { status: true, patientId: true },
+    }),
+    db.appointment.groupBy({
+      by: ["patientId"],
+      where: { status: { in: ACTIVE_STATUSES } },
+      _min: { date: true },
+      having: { date: { _min: { gte: range.current.from, lte: range.current.to } } },
+    }),
+    db.expense.findMany({
+      where: { date: { gte: range.current.from, lte: range.current.to } },
+      select: { amount: true },
+    }),
+    db.doctor.findMany({
+      where: { active: true, telegramChatId: "" },
+      select: { id: true, name: true },
+    }),
+    db.leave.findMany({
+      where: { status: "PENDING" },
+      select: { id: true, date: true, kind: true, startTime: true, endTime: true, reason: true, doctor: { select: { name: true } } },
+      orderBy: { date: "asc" },
+      take: 10,
+    }),
+  ]);
+  const periodRevenue = {
+    current: sum(range.current.from, range.current.to),
+    previous: sum(range.previous.from, range.previous.to),
+  };
+
+  // Revenue per period with comparison.
   const revenue = Object.fromEntries(
     (["today", "week", "month"] as const).map((key) => {
       const current = sum(w[key].current.from, w[key].current.to);
@@ -184,6 +224,19 @@ export async function adminDashboard(day = clinicToday()) {
   return {
     date: day,
     windows: w,
+    period: {
+      ...range,
+      revenue: { ...periodRevenue, change: pctChange(periodRevenue.current, periodRevenue.previous) },
+      appointments: periodAppointments.filter((a) => !["CANCELLED"].includes(a.status)).length,
+      newPatients: periodPatients.length,
+      noShowRate: noShowRate(periodAppointments.map((a) => a.status)),
+      expenses: expenses.reduce((s, e) => s + e.amount, 0),
+    },
+    revenueSeries: dailySeries(payments, seriesFrom, day),
+    alerts: {
+      telegramUnlinkedDoctors: unlinkedDoctors,
+      pendingLeaves: pendingLeaveList.map((l) => ({ ...l, doctorName: l.doctor.name })),
+    },
     revenue,
     receivables: { total: receivables, overdue, overdueCount },
     appointmentsToday,

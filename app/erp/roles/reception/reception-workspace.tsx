@@ -34,11 +34,40 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
   const [mode, setMode] = useState("day");
   const [sort, setSort] = useState("time");
   const [page, setPage] = useState(1);
+  // Deep links from the reception dashboard:
+  // ?new=appointment | ?new=walkin | ?new=repeat&patient=…&doctor=…&repeat=…
   const [modal, setModal] = useState<{
     kind: string;
     item?: Entity;
     initial?: Record<string, unknown>;
-  } | null>(null);
+  } | null>(() => {
+    const kind = params.get("new");
+    const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
+    if (kind === "walkin") return { kind: "walk-in" };
+    if (kind === "appointment") return { kind: "appointment", initial: {} };
+    if (kind === "repeat")
+      return {
+        kind: "appointment",
+        initial: {
+          patientId: uuid(params.get("patient")),
+          doctorId: uuid(params.get("doctor")),
+          repeatOfId: uuid(params.get("repeat")),
+        },
+      };
+    return null;
+  });
+  // ?reschedule=<appointmentId> opens the move sheet once the booking loads.
+  const rescheduleTarget = params.get("reschedule");
+  const rescheduleItem = useResource<Entity>(
+    rescheduleTarget && /^[0-9a-f-]{36}$/i.test(rescheduleTarget)
+      ? `/api/erp/appointments/${rescheduleTarget}`
+      : null,
+  );
+  const [rescheduleOpened, setRescheduleOpened] = useState(false);
+  if (rescheduleItem.data && !rescheduleOpened) {
+    setRescheduleOpened(true);
+    setModal({ kind: "reschedule", item: rescheduleItem.data, initial: rescheduleItem.data });
+  }
   const [patientId, setPatientId] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
