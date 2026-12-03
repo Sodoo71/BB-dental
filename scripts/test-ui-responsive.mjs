@@ -76,6 +76,25 @@ const measure = () => {
       class: e.className,
       placeholder: e.getAttribute("placeholder"),
     }));
+  // Content cut off by a container (not page scroll): wider than the
+  // viewport and not inside an intentional horizontal scroller.
+  const scroller = (e) => {
+    for (let n = e.parentElement; n; n = n.parentElement) {
+      const o = getComputedStyle(n).overflowX;
+      if ((o === "auto" || o === "scroll") && n.scrollWidth > n.clientWidth) return true;
+    }
+    return false;
+  };
+  const clipped = [...document.querySelectorAll(".erp-content *")]
+    .filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 0 && r.right > innerWidth + 1 && !scroller(e) && getComputedStyle(e).position !== "fixed";
+    })
+    .slice(0, 5)
+    .map((e) => {
+      const r = e.getBoundingClientRect();
+      return `${e.tagName}.${String(e.className).slice(0, 30)} [${Math.round(r.left)}-${Math.round(r.right)}] ${(e.textContent || "").trim().slice(0, 30)}`;
+    });
   const overflow = [...document.querySelectorAll("main *")]
     .filter((e) => {
       const r = e.getBoundingClientRect();
@@ -92,7 +111,8 @@ const measure = () => {
       right: Math.round(e.getBoundingClientRect().right),
     }));
   return {
-    overflow: document.documentElement.scrollWidth > innerWidth + 1,
+    overflow: document.documentElement.scrollWidth > innerWidth + 1 || clipped.length > 0,
+    clipped,
     scrollWidth: document.documentElement.scrollWidth,
     smallTargets: small.slice(0, 8),
     under44: under44.slice(0, 20),
@@ -722,13 +742,19 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
                 ? "Ажилтан нэмэх"
                 : section === "appointments"
                   ? "Цаг товлох"
-                  : section === "schedules"
-                    ? "Хуваарь үүсгэх"
+                  : section === "schedules" || section === "leaves"
+                    ? "Долоо хоног засах"
                     : "Шинээр нэмэх",
             exact: true,
           });
           await expect(addButton, `add button on ${section}`).toBeVisible();
-          await addButton.click();
+          try {
+            await addButton.click({ timeout: 4000 });
+          } catch (e) {
+            console.log("DEBUG box", JSON.stringify(await addButton.boundingBox()), await p.evaluate(() => [innerWidth, innerHeight, scrollX, scrollY, document.documentElement.scrollWidth]));
+            await p.screenshot({ path: output + "/debug-click.png" });
+            throw e;
+          }
           const dialog = p.getByRole("dialog");
           await expect(dialog).toHaveAccessibleName(/.+/);
           const m = await p.evaluate(measure);
@@ -737,7 +763,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
             clientWidth: e.clientWidth,
             scrollWidth: e.scrollWidth,
             closeWidth: e
-              .querySelector(".modal-header button")
+              .querySelector(".modal-header button, .bottom-sheet-close")
               .getBoundingClientRect().width,
           }));
           results.modalMatrix.push({ theme, width, section, ...m, dialog: d });
@@ -894,6 +920,8 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
   );
 
   await p.evaluate(() => window.__auditNavigate("/erp/schedules"));
+  // Month grid of the work calendar («Сар» view).
+  await p.getByRole("group", { name: "Харагдац" }).getByRole("button", { name: "Сар", exact: true }).click();
   const dayButtons = p.locator(".roster-days button");
   await dayButtons.first().focus();
   await p.keyboard.press("ArrowRight");
@@ -1046,7 +1074,7 @@ window.__auditMount=role=>{window.__auditRole=role;root.render(<ClinicBrandingPr
         await p.locator(".erp-table").waitFor();
         const m = await p.evaluate(measure);
         results.longText.push({ theme, width, ...m });
-        if (m.overflow) throw Error("Long table text overflow");
+        if (m.overflow) throw Error("Long table text overflow " + width + " " + JSON.stringify(m.clipped));
       }
   await p.evaluate(() => (window.__auditMode = "populated"));
   for (const mode of ["empty", "error", "loading"]) {

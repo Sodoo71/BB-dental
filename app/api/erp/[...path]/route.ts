@@ -82,6 +82,7 @@ import { reportData } from "@/lib/reports";
 import { adminDashboard } from "@/lib/admin-dashboard";
 import { allowedNavMode, navMetrics } from "@/lib/nav-metrics";
 import { doctorHome } from "@/lib/role-dashboards";
+import { affectedAppointments } from "@/lib/schedule-impact";
 import { invoiceBalance } from "@/lib/invoice-math";
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -259,8 +260,12 @@ export async function GET(req: Request, ctx: Ctx) {
       const setting = await db.setting.findUnique({
         where: { key: "scheduleLockDays" },
       });
+      // Work-schedule calendar: a doctor sees and edits only their own row.
       const doctors = await db.doctor.findMany({
-        where: { active: true },
+        where: {
+          active: true,
+          ...(user.role === "DOCTOR" ? { id: user.doctor?.id || "none" } : {}),
+        },
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         select: {
           id: true,
@@ -349,6 +354,32 @@ export async function GET(req: Request, ctx: Ctx) {
           select: { id: true, name: true, specialty: true },
         }),
       });
+    if (resource === "schedule-impact") {
+      // Bookings a planned working-hours change or leave would affect, shown
+      // before the change is submitted. Doctors may only check themselves.
+      const data = z
+        .object({
+          doctorId: z.string().uuid(),
+          date: dateSchema,
+          kind: z.enum(["hours", "block", "dayoff"]),
+          startTime: timeSchema.optional(),
+          endTime: timeSchema.optional(),
+        })
+        .parse(Object.fromEntries(q));
+      ownDoctor(user, data.doctorId);
+      if (data.kind !== "dayoff" && (!data.startTime || !data.endTime))
+        throw new ApiError(400, "Эхлэх, дуусах цаг шаардлагатай.");
+      const bookings = await db.appointment.findMany({
+        where: { doctorId: data.doctorId, date: data.date },
+        select: { id: true, startTime: true, endTime: true, status: true, patient: { select: { name: true } } },
+        orderBy: { startTime: "asc" },
+      });
+      const change =
+        data.kind === "dayoff"
+          ? ({ kind: "dayoff" } as const)
+          : ({ kind: data.kind, startTime: data.startTime!, endTime: data.endTime! } as const);
+      return json({ items: affectedAppointments(bookings, change) });
+    }
     if (resource === "doctor-home") {
       // Doctor dashboard: own appointments and patients only, no money.
       if (!user.doctor) throw new ApiError(403, "Эмчийн профайл холбогдоогүй байна.");

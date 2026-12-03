@@ -6495,15 +6495,11 @@ body:has(.auth-portal) .theme-switcher {
   .reception-table {
     overflow: visible;
   }
+  /* Cards carry each cell's label (data-label), so the header row goes. */
   .erp-table thead,
   .reception-table thead,
   .dash-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+    display: none;
   }
   .erp-table,
   .reception-table table,
@@ -6552,4 +6548,123 @@ body:has(.auth-portal) .theme-switcher {
     flex-wrap: wrap;
     justify-content: flex-start;
   }
+}
+
+/* Tablets (768–1023px) also get the card layout instead of clipped tables. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  /* Tables → cards */
+  .erp-table-wrap,
+  .reception-table {
+    overflow: visible;
+  }
+  /* Cards carry each cell's label (data-label), so the header row goes. */
+  .erp-table thead,
+  .reception-table thead,
+  .dash-table thead {
+    display: none;
+  }
+  .erp-table,
+  .reception-table table,
+  .erp-table tbody,
+  .reception-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .erp-table tr,
+  .reception-table tbody tr {
+    display: block;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border: 1px solid var(--erp-border, #e2e8f0);
+    border-radius: 14px;
+    background: var(--surface, #fff);
+  }
+  .erp-table td,
+  .reception-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 6px 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .erp-table td::before,
+  .reception-table tbody td::before {
+    content: attr(data-label);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--erp-muted, #64748b);
+  }
+  .erp-table td:not([data-label])::before,
+  .reception-table tbody td:not([data-label])::before {
+    content: none;
+  }
+  .erp-table td:not([data-label]),
+  .reception-table tbody td:not([data-label]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Rows that must wrap instead of being cut off on narrow screens. */
+.workspace-heading,
+.workspace-heading-actions,
+.settings-navigation,
+.panel-title {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.workspace-heading-actions > *,
+.settings-navigation > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.workspace-heading-actions {
+  flex-shrink: 1;
+  max-width: 100%;
+}
+.row-actions {
+  flex-wrap: wrap;
+}
+.cashflow-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.cashflow-panel > * {
+  min-width: 0;
+}
+@media (max-width: 1023px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-grid > * {
+    grid-column: auto !important;
+    grid-row: auto !important;
+  }
+}
+@media (max-width: 1023px) {
+  .erp-table td > *,
+  .reception-table tbody td > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .erp-table td :is(strong, span, small, button, a),
+  .reception-table tbody td :is(strong, span, small, button, a) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+}
+.erp-table td,
+.erp-table td .patient-cell,
+.erp-table td .patient-cell strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  min-width: 0;
+}
+.erp-table td .patient-cell {
+  max-width: 100%;
+  text-align: left;
 }

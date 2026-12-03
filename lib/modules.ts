@@ -150,6 +150,7 @@ export const MODULES: readonly ModuleDef[] = [
       "my-week",
       "nurse-shifts",
       "roster",
+      "schedule-impact",
     ],
     reception: [],
   },

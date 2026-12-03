@@ -767,3 +767,16 @@
 .btn-row > * {
   min-height: 44px;
 }
+
+/* Grids/flex rows must be allowed to shrink below their content width. */
+.role-dash,
+.role-dash-columns > *,
+.dash-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+.day-strip-scroll,
+.chip-row,
+.kpi-scroller {
+  min-width: 0;
+  max-width: 100%;
+}

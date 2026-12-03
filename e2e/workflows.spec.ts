@@ -87,9 +87,9 @@ test.afterAll(async () => {
 });
 
 for (const [role, phone, home] of [
-  ["ADMIN", () => phones.admin, "Хүлээгдэж буй бүртгэл"],
-  ["DOCTOR", () => phones.doctor, "Өнөөдрийн үзлэг"],
-  ["RECEPTION", () => phones.reception, "Хяналтын самбар"],
+  ["ADMIN", () => phones.admin, "Цагийн тоо"],
+  ["DOCTOR", () => phones.doctor, "Өнөөдрийн өвчтөнүүд"],
+  ["RECEPTION", () => phones.reception, "Өнөөдрийн цагууд"],
 ] as const) {
   test(`${role} signs in through the login page`, async ({ page }) => {
     await page.goto("/login");
@@ -117,7 +117,8 @@ test("signed-out deep link returns to the appointment after login", async ({ pag
   await page.getByLabel("Нууц үг", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`appointment=${appointment.id}`));
-  await expect(page.getByRole("region", { name: "Сонгосон захиалга" })).toContainText("WF өвчтөн");
+  // The booking calendar opens that day with the appointment sheet.
+  await expect(page.getByRole("dialog", { name: "Захиалга" })).toContainText("WF өвчтөн");
   // Another doctor cannot open it.
   expect((await other.get(`/api/erp/appointments/${appointment.id}`)).status()).toBe(404);
 });

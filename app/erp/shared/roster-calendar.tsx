@@ -57,7 +57,8 @@ const hours = (date: string, doctor: RosterDoctor) =>
   intervals(date, doctor)
     .map((i) => `${i.startTime}–${i.endTime}`)
     .join(" · ");
-export default function RosterCalendar() {
+/** `embedded`: inside the work calendar (its frame provides the title and week editor). */
+export default function RosterCalendar({ embedded = false }: { embedded?: boolean } = {}) {
   const user = useUser();
   const [month, setMonth] = useState(today().slice(0, 7));
   const [day, setDay] = useState(today());
@@ -168,7 +169,7 @@ export default function RosterCalendar() {
   }
   return (
     <section className="roster-panel erp-panel schedule-hub">
-      <div className="roster-heading">
+      {!embedded && <div className="roster-heading">
         <div>
           <p className="eyebrow">ТАНЫ ЦАГ · ТАНЫ БАГ</p>
           <h2>
@@ -199,7 +200,7 @@ export default function RosterCalendar() {
             </button>
           )}
         </div>
-      </div>
+      </div>}
       {(error || loadError) && (
         <Feedback
           retry={() => {

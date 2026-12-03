@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { today } from "@/lib/domain";
 import { api, useModalGuard, type Entity } from "../ui";
 import { useUser } from "../shell";
+import ImpactWarning from "./schedule-impact";
 
 export default function WorkDayForm({
   doctors,
@@ -142,6 +143,13 @@ export default function WorkDayForm({
             {error}
           </p>
         )}
+        <ImpactWarning
+          doctorId={doctorId}
+          date={date}
+          kind="hours"
+          startTime={startTime}
+          endTime={endTime}
+        />
         <div className="form-actions">
           <button
             type="button"

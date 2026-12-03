@@ -515,21 +515,21 @@ test("doctor submits dated working hours and cannot bypass admin approval", asyn
   await page.getByLabel("Нууц үг", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
-  await page.goto("/erp/schedules");
-  await expect(
-    page.getByRole("button", { name: "Долоо хоног засах" }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Хуваарь үүсгэх" }).click();
-  const dialog = page.getByRole("dialog");
+  // Work-schedule calendar: open own row for an editable day (after the lock).
+  const editable = new Date(Date.parse(today()) + 12 * 86400000).toISOString().slice(0, 10);
+  await page.goto(`/erp/schedules?date=${editable}`);
+  await expect(page.getByRole("button", { name: "Долоо хоног засах" })).toHaveCount(0);
+  await page.locator(".wk-day-row").first().click();
+  await page.getByRole("button", { name: "Энэ өдрийн цаг өөрчлөх" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ажлын цаг өөрчлөх" });
   await expect(dialog.getByLabel("Эмч", { exact: true })).toBeDisabled();
-  await dialog.getByLabel("Ажиллах өдөр", { exact: true }).fill(day);
   await dialog.getByLabel("Эхлэх цаг", { exact: true }).fill("14:00");
   await dialog.getByLabel("Дуусах цаг", { exact: true }).fill("18:00");
   await dialog.getByRole("button", { name: "Хүсэлт илгээх" }).click();
   await expect(dialog).not.toBeVisible();
   expect(payload).toMatchObject({
     doctorId,
-    date: day,
+    date: editable,
     startTime: "14:00",
     endTime: "18:00",
     kind: "SCHEDULE_OVERRIDE",
@@ -551,14 +551,10 @@ test("admin creates working hours for a calendar date", async ({ page }) => {
   await page.getByLabel("Нууц үг", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
-  await page.goto("/erp/schedules");
-  await page.getByLabel("Хуваарийн сар").fill(day.slice(0, 7));
-  await page.getByRole("button", { name: new RegExp(`^${day}:`) }).click();
-  await page
-    .getByRole("button", { name: "Хуваарь үүсгэх", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Эмч", { exact: true }).selectOption(doctorId);
+  await page.goto(`/erp/schedules?date=${day}&doctor=${doctorId}`);
+  await page.locator(".wk-day-row").first().click();
+  await page.getByRole("button", { name: "Энэ өдрийн цаг өөрчлөх" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ажлын цаг өөрчлөх" });
   await expect(dialog.getByLabel("Ажиллах өдөр", { exact: true })).toHaveValue(
     day,
   );
@@ -1604,6 +1600,7 @@ test("guided dental chart, team calendar and persistent dark theme work for staf
   await expect(page).toHaveURL(/\/erp$/);
   await expect(page.locator(".role-actions")).toContainText("Багийн хуваарь");
   await page.goto("/erp/schedules");
+  await page.getByRole("group", { name: "Харагдац" }).getByRole("button", { name: "Сар", exact: true }).click();
   await page.getByLabel("Хуваарийн сар").fill(day.slice(0, 7));
   await page.getByRole("button", { name: new RegExp(`^${day}:`) }).click();
   await expect(page.locator(".roster-day-detail")).toContainText(
@@ -1684,67 +1681,21 @@ test("role workspaces show focused actions and public quick slots preselect the 
     });
     const staffPage = await context.newPage();
     await staffPage.goto(`${origin}/erp`);
+    // Role dashboards (mobile-first): sections and quick actions per role.
     if (role === "DOCTOR") {
-      await expect(
-        staffPage.getByRole("heading", { name: "Өнөөдрийн үзлэг" }),
-      ).toBeVisible();
-      await expect(
-        staffPage.getByRole("heading", { name: "Миний хуваарь" }),
-      ).toBeVisible();
-      for (const action of ["Шинэчлэх", "Өмнөх сар", "Дараах сар"]) {
-        const button = staffPage.getByRole("button", {
-          name: action,
-          exact: true,
-        });
-        await expect(button.getByText(action, { exact: true })).toBeVisible();
-        await expect
-          .poll(() =>
-            button.evaluate((control) => {
-              const label = control
-                .querySelector("span")
-                ?.getBoundingClientRect();
-              const icon = control
-                .querySelector("svg")
-                ?.getBoundingClientRect();
-              const frame = control.getBoundingClientRect();
-              return Boolean(
-                label &&
-                icon &&
-                label.left >= frame.left &&
-                label.right <= frame.right &&
-                label.bottom <= frame.bottom &&
-                label.top >= icon.bottom,
-              );
-            }),
-          )
-          .toBe(true);
-      }
+      await expect(staffPage.getByRole("region", { name: "Өнөөдрийн өвчтөнүүд" })).toBeVisible();
+      await expect(staffPage.getByRole("navigation", { name: "Хурдан үйлдэл" })).toContainText("Миний цагууд");
     } else {
-      await expect(staffPage.locator(".role-actions")).toContainText(
-        "Касс, төлбөр",
-      );
-    }
-    await staffPage
-      .getByRole("button", { name: "Бараан горим", exact: true })
-      .click();
-    if (role === "DOCTOR") {
-      await expect(
-        staffPage.getByRole("heading", { name: "Өвчтөний жагсаалт" }),
-      ).toBeVisible();
-      await expect(
-        staffPage.getByRole("heading", { name: "Эмчийн тэмдэглэл" }),
-      ).toBeVisible();
-    } else {
-      await expect(staffPage.locator(".metric-grid")).toBeVisible();
-      await expect(staffPage.locator(".role-actions")).toBeVisible();
+      await expect(staffPage.getByRole("region", { name: "Өнөөдрийн цагууд" })).toBeVisible();
+      await expect(staffPage.getByRole("navigation", { name: "Хурдан үйлдэл" })).toContainText("Шинэ цаг");
     }
     await staffPage.screenshot({
-      path: `test-results/${role.toLowerCase()}-workspace-dark.png`,
+      path: `test-results/${role.toLowerCase()}-workspace.png`,
       fullPage: true,
     });
-    await staffPage.goto(`${origin}/erp/calendar`);
+    await staffPage.goto(`${origin}/erp/${role === "DOCTOR" ? "calendar" : "appointments"}`);
     await expect(
-      staffPage.getByRole("heading", { name: "Хэн, хэзээ ажиллах вэ?" }),
+      staffPage.getByRole("heading", { name: "Цагийн захиалгын хуанли" }),
     ).toBeVisible();
     await context.close();
   }
