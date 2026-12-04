@@ -1,4 +1,5 @@
 "use client";
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { useState, useRef } from "react";
 import { UploadCloud, X, ImageIcon } from "lucide-react";
 import Image from "next/image";
@@ -7,11 +8,14 @@ export default function ImageUpload({
   onChange,
   purpose = "doctors",
   onBusyChange,
+  label = "Зураг сонгох",
 }: {
   value: string;
   onChange: (url: string) => void | Promise<void>;
-  purpose?: "doctors" | "services" | "logo";
+  purpose?: "doctors" | "services" | "logo" | "hero";
   onBusyChange?: (busy: boolean) => void;
+  /** Accessible name; distinct when several uploads share a page. */
+  label?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -21,7 +25,7 @@ export default function ImageUpload({
       <div className="image-upload-preview">
         {value ? (
           <Image
-            src={value}
+            src={cloudinaryUrl(value, { width: 480, crop: "limit" })}
             alt="Оруулсан зургийн урьдчилсан харагдац"
             fill
             unoptimized
@@ -48,7 +52,7 @@ export default function ImageUpload({
           type="file"
           accept="image/jpeg,image/png,image/webp"
           disabled={busy}
-          aria-label="Зураг сонгох"
+          aria-label={label}
           onChange={async (e) => {
             const input = e.currentTarget;
             const file = input.files?.[0];

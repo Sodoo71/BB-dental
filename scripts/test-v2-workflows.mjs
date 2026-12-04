@@ -552,8 +552,10 @@ try {
   await prisma.setting.delete({ where: { key: "scheduleLockDays" } });
   await removeLeave(outsideRequest.id, actor);
 
-  await prisma.setting.create({
-    data: { key: "autoApproveDoctors", value: "true" },
+  await prisma.setting.upsert({
+    where: { key: "autoApproveRegistrations" },
+    create: { key: "autoApproveRegistrations", value: "doctors" },
+    update: { value: "doctors" },
   });
   const registration = {
     name: "Auto Doctor",
@@ -787,36 +789,13 @@ try {
       gender: "MALE",
     },
   });
-  const returning = await publicPost("returning-contact", {
-    phone: patient.phone,
-    previouslyVisited: true,
-  });
-  assert.equal(returning.status, 200);
-  const returningData = await returning.json();
-  assert.equal(returningData.contact.name, patient.name);
-  assert.deepEqual(Object.keys(returningData.contact).sort(), [
-    "birthDate",
-    "gender",
-    "guardianName",
-    "guardianPhone",
-    "name",
-  ]);
-  assert.ok(!JSON.stringify(returningData).includes("PRIVATE_"));
-  assert.deepEqual(
-    await (
-      await publicPost("returning-contact", {
-        phone: "99119999",
-        previouslyVisited: true,
-      })
-    ).json(),
-    { contact: null },
-  );
-  assert.equal(
-    (await publicPost("lookup", { phone: patient.phone, confirmed: true }))
-      .status,
-    403,
-    "a phone number alone cannot reveal appointment history",
-  );
+  for (const removed of ["returning-contact", "lookup"]) {
+    assert.equal(
+      (await publicPost(removed, { phone: patient.phone })).status,
+      404,
+      `phone-number ${removed} API must not exist`,
+    );
+  }
   const publicDay = "2099-04-02";
   await saveLeave(
     {
@@ -860,7 +839,6 @@ try {
   assert.equal(savedBooking.guardianPhone, "88110009");
   assert.equal(savedBooking.patient.guardianName, "Асран хамгаалагч Тест");
   assert.equal(savedBooking.note, "PRIVATE_SYMPTOM");
-  assert.ok(cookieValues.has("bb_booking_contact"));
   await prisma.appointment.create({
     data: {
       patientId: savedBooking.patientId,
@@ -871,24 +849,6 @@ try {
       endTime: "09:30",
     },
   });
-  const ownLookup = await publicPost("lookup", {
-    phone: childBooking.phone,
-    confirmed: true,
-  });
-  assert.equal(ownLookup.status, 200);
-  const ownHistory = await ownLookup.json();
-  assert.deepEqual(
-    ownHistory.appointments.map((a) => a.id),
-    [bookingResult.id],
-    "receipt session cannot reveal older clinical appointments",
-  );
-  assert.ok(!JSON.stringify(ownHistory).includes("PRIVATE_"));
-  assert.equal(
-    (await publicPost("lookup", { phone: patient.phone, confirmed: true }))
-      .status,
-    403,
-    "receipt session is bound to its phone number",
-  );
   const mismatch = await publicPost("booking", {
     ...childBooking,
     name: "Өөр хүн",
@@ -899,28 +859,13 @@ try {
     409,
     "shared numbers cannot silently attach a different person to a clinical record",
   );
-  const beforeSessions = await prisma.bookingContactSession.count();
   const collision = await publicPost("booking", {
     ...childBooking,
     startTime: "09:00",
   });
   assert.equal(collision.status, 409);
-  assert.equal(
-    await prisma.bookingContactSession.count(),
-    beforeSessions,
-    "failed booking cannot create an orphan contact session",
-  );
-  await prisma.bookingContactSession.updateMany({
-    data: { expiresAt: new Date(0) },
-  });
-  assert.equal(
-    (await publicPost("lookup", { phone: childBooking.phone, confirmed: true }))
-      .status,
-    403,
-    "expired receipts cannot read appointment history",
-  );
   console.log(
-    "PASS returning contact fields, unknown-number fallback, minor guardian validation/storage, private symptoms, receipt-bound history, identity mismatch and session rollback/expiry.",
+    "PASS phone lookup APIs removed (404), minor guardian validation/storage, private symptoms, identity mismatch and slot collision.",
   );
   console.log(
     "PASS endpoint permissions for reception/doctor/admin, reminder ownership and throttling with mocked Telegram, and database diagnostics.",

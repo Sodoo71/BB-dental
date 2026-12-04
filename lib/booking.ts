@@ -1,4 +1,3 @@
-import type { BookingContactPlan } from "./booking-contact-session";
 import {
   bookingContactFields,
   bookingContactSchema,
@@ -14,11 +13,26 @@ import { z } from "zod";
 import { dateSchema, timeSchema } from "./domain";
 import { workIntervals } from "./work-schedule";
 import { availableTimes } from "./available-times";
+import {
+  appointmentWebUrl,
+  bookingEventTitle,
+  bookingKeyboard,
+  type BookingEvent,
+} from "./booking-notify";
+import {
+  appointmentDuration,
+  parseGeneralMinutes,
+  rankDoctorsForAutoAssign,
+  serviceAllowsDoctor,
+  serviceLabel,
+} from "./booking-rules";
 export const bookingSchema = z.object({
   patientId: z.string().uuid().optional(),
   ...bookingContactFields,
   doctorId: z.string().uuid(),
-  serviceId: z.string().uuid(),
+  // Optional: without a service the appointment is a general visit whose
+  // length comes from the generalAppointmentMinutes setting.
+  serviceId: z.string().uuid().optional().nullable(),
   date: dateSchema,
   startTime: timeSchema,
   note: z.string().max(2000).default(""),
@@ -27,10 +41,25 @@ export const bookingSchema = z.object({
 export const staffBookingSchema = bookingSchema.extend({
   force: z.boolean().default(false),
 });
+/**
+ * Public booking is always a general appointment: no service is chosen.
+ * `doctorId` may be omitted ("Аль ч эмч") and the server assigns one.
+ * `note` is the optional free-text complaint («Гомдол / тайлбар»).
+ */
 export const publicBookingSchema = bookingSchema
-  .omit({ patientId: true, repeatOfId: true })
-  .extend({ rememberContact: z.boolean().default(false) })
+  .omit({ patientId: true, repeatOfId: true, serviceId: true, doctorId: true })
+  .extend({ doctorId: z.string().uuid().optional() })
   .superRefine(validateGuardian);
+export type PublicBooking = z.infer<typeof publicBookingSchema>;
+
+export async function generalAppointmentMinutes(
+  client: Prisma.TransactionClient = db,
+) {
+  const setting = await client.setting.findUnique({
+    where: { key: "generalAppointmentMinutes" },
+  });
+  return parseGeneralMinutes(setting?.value);
+}
 export async function doctorLock(
   tx: Prisma.TransactionClient,
   doctorId: string,
@@ -39,7 +68,7 @@ export async function doctorLock(
 }
 export async function availability(
   doctorId: string,
-  serviceId: string,
+  serviceId: string | null | undefined,
   date: string,
   client: Prisma.TransactionClient = db,
   excludeId?: string,
@@ -48,7 +77,10 @@ export async function availability(
 ) {
   // A transaction owns one pg connection; issue its statements sequentially.
   const doctor = await client.doctor.findUnique({ where: { id: doctorId } });
-  const service = await client.service.findUnique({ where: { id: serviceId } });
+  const service = serviceId
+    ? await client.service.findUnique({ where: { id: serviceId } })
+    : null;
+  const generalMinutes = service ? 0 : await generalAppointmentMinutes(client);
   const schedule = await client.schedule.findUnique({
     where: {
       doctorId_weekday: {
@@ -69,14 +101,14 @@ export async function availability(
   });
   if (
     !doctor?.active ||
-    !service?.active ||
+    (serviceId && !service?.active) ||
     date < today() ||
-    (service.doctorIds.length > 0 && !service.doctorIds.includes(doctorId))
+    !serviceAllowsDoctor(service, doctorId)
   )
     return [];
   return availableTimes(
     date,
-    service.duration,
+    appointmentDuration(service, generalMinutes),
     // Explicit, server-authorized staff bookings may override working/leave
     // intervals. Active doctor/service, future time, duration and conflicts
     // remain validated by the same slot engine under the doctor lock.
@@ -89,10 +121,55 @@ export async function availability(
   );
 }
 
+type BookingInput = Omit<z.infer<typeof bookingSchema>, "doctorId"> & {
+  doctorId?: string;
+};
+
+/**
+ * Creates a booking. With no `doctorId` ("Аль ч эмч") the server tries the
+ * active doctors in fair order and books the first one that is still free at
+ * that time, re-checking under each doctor's lock.
+ */
 export async function createBooking(
+  data: BookingInput,
+  actorId?: string,
+  options: { allowScheduleOverride?: boolean } = {},
+) {
+  if (data.doctorId)
+    return createBookingForDoctor({ ...data, doctorId: data.doctorId }, actorId, options);
+  const doctors = await db.doctor.findMany({
+    where: { active: true },
+    select: { id: true, name: true, sortOrder: true },
+  });
+  const counts = await db.appointment.groupBy({
+    by: ["doctorId"],
+    where: { date: data.date, status: { notIn: ["CANCELLED", "NO_SHOW"] } },
+    _count: { _all: true },
+  });
+  const ranked = rankDoctorsForAutoAssign(
+    doctors,
+    Object.fromEntries(counts.map((c) => [c.doctorId, c._count._all])),
+  );
+  for (const doctor of ranked) {
+    try {
+      return await createBookingForDoctor(
+        { ...data, doctorId: doctor.id },
+        actorId,
+        options,
+      );
+    } catch (error) {
+      // 409 = this doctor is not free at that time; try the next one.
+      if (error instanceof ApiError && error.status === 409 && error.slotTaken)
+        continue;
+      throw error;
+    }
+  }
+  throw new ApiError(409, "Сонгосон цагт сул эмч олдсонгүй. Өөр цаг сонгоно уу.");
+}
+
+async function createBookingForDoctor(
   data: z.infer<typeof bookingSchema>,
   actorId?: string,
-  contactSession?: BookingContactPlan,
   options: { allowScheduleOverride?: boolean } = {},
 ) {
   const contact = bookingContactSchema.parse(data);
@@ -108,11 +185,15 @@ export async function createBooking(
       Boolean(actorId && options.allowScheduleOverride),
     );
     // Every booking is checked again while holding the doctor lock.
-    const service = await tx.service.findUniqueOrThrow({
-      where: { id: data.serviceId },
-    });
+    const service = data.serviceId
+      ? await tx.service.findUniqueOrThrow({ where: { id: data.serviceId } })
+      : null;
+    const duration = appointmentDuration(
+      service,
+      service ? 0 : await generalAppointmentMinutes(tx),
+    );
     if (!slots.includes(data.startTime))
-      throw new ApiError(409, "Сонгосон цаг боломжгүй эсвэл давхардсан байна.");
+      throw ApiError.slotTaken();
     let patient;
     if (data.patientId) {
       patient = await tx.patient.findUnique({ where: { id: data.patientId } });
@@ -161,23 +242,14 @@ export async function createBooking(
     const doctor = await tx.doctor.findUniqueOrThrow({
       where: { id: data.doctorId },
     });
-    let bookingContactId: string | undefined;
-    if (contactSession) {
-      const { id, ...values } = contactSession;
-      const session = id
-        ? await tx.bookingContactSession.update({ where: { id }, data: values })
-        : await tx.bookingContactSession.create({ data: values });
-      bookingContactId = session.id;
-    }
     const appointment = await tx.appointment.create({
       data: {
-        bookingContactId,
         patientId: patient.id,
         doctorId: data.doctorId,
-        serviceId: data.serviceId,
+        serviceId: service?.id ?? null,
         date: data.date,
         startTime: data.startTime,
-        endTime: clock(minutes(data.startTime) + service.duration),
+        endTime: clock(minutes(data.startTime) + duration),
         note: data.note,
         contactName: contact.name,
         birthDate: details.birthDate,
@@ -240,14 +312,18 @@ export async function notifyDoctor(
   }
 }
 
-export function bookingMessage(a: {
+export function bookingMessage(
+  a: {
   date: string;
   startTime: string;
   doctor: { name: string };
   patient: { name: string; phone: string };
-  service: { name: string };
+  service?: { name: string } | null;
   contactName?: string;
-}) {
+  note?: string;
+},
+  event: BookingEvent = "created",
+) {
   const day = new Intl.DateTimeFormat("mn-MN", {
     year: "numeric",
     month: "long",
@@ -255,46 +331,56 @@ export function bookingMessage(a: {
     weekday: "long",
     timeZone: "Asia/Ulaanbaatar",
   }).format(new Date(`${a.date}T12:00:00+08:00`));
-  return `🦷 ШИНЭ ЦАГИЙН ЗАХИАЛГА\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${a.service.name}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:`;
+  return `${bookingEventTitle[event]}\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${serviceLabel(a.service)}${a.note ? `\n📝 Гомдол: ${a.note.slice(0, 300)}` : ""}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}${event === "cancelled" ? "" : "\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:"}`;
 }
 export function bookingActionTag(a: {
   date: string;
   startTime: string;
   doctorId: string;
-  serviceId: string;
+  serviceId: string | null;
 }) {
   return createHash("sha256")
-    .update([a.date, a.startTime, a.doctorId, a.serviceId].join("|"))
+    .update([a.date, a.startTime, a.doctorId, a.serviceId ?? "general"].join("|"))
     .digest("hex")
     .slice(0, 8);
 }
+/**
+ * Notifies the appointment's doctor (incl. an admin who also works as a
+ * doctor) about a new, changed or cancelled booking.
+ */
 export async function notifyBooking(
   a: Parameters<typeof bookingMessage>[0] & {
     id: string;
     doctorId: string;
-    serviceId: string;
+    serviceId: string | null;
     doctor: { name: string; telegramChatId: string };
   },
+  event: BookingEvent = "created",
 ) {
   return notifyDoctor(
     a.doctor.telegramChatId,
-    bookingMessage(a),
+    bookingMessage(a, event),
     undefined,
     "booking",
     undefined,
-    {
-      inline_keyboard: [
-        [
-          {
-            text: "✅ Баталгаажуулах",
-            callback_data: `appt:confirm:${a.id}:${bookingActionTag(a)}`,
-          },
-          {
-            text: "❌ Цуцлах",
-            callback_data: `appt:cancel:${a.id}:${bookingActionTag(a)}`,
-          },
-        ],
-      ],
-    },
+    bookingKeyboard(
+      event,
+      a.id,
+      bookingActionTag(a),
+      appointmentWebUrl(process.env.APP_URL, a.id),
+    ),
   );
+}
+
+/** Loads an appointment and notifies its doctor; never throws. */
+export async function notifyAppointment(id: string, event: BookingEvent) {
+  try {
+    const appointment = await db.appointment.findUnique({
+      where: { id },
+      include: { doctor: true, service: true, patient: true },
+    });
+    if (appointment) await notifyBooking(appointment, event);
+  } catch {
+    console.error("Telegram appointment notification failed");
+  }
 }

@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { dateSchema, moneySchema } from "./domain";
+import {
+  invoiceBalance as netBalance,
+  invoicePaymentStatus,
+} from "./invoice-math";
 export const receptionActionNames: Record<string, string> = {
   CREATE: "Шинэ бүртгэл",
   UPDATE: "Бүртгэл шинэчлэгдсэн",
@@ -43,12 +47,12 @@ export const invoiceBalance = (invoice: {
   const paid = invoice.payments
     .filter((p) => !p.voidedAt)
     .reduce((s, p) => s + p.amount, 0);
+  // `total` is already net of discount (see lib/invoice-math.ts).
   return {
     paid,
-    balance: Math.max(0, invoice.total - paid),
+    balance: netBalance(invoice.total, paid),
     credit: Math.max(0, paid - invoice.total),
-    paymentStatus:
-      paid === 0 ? "UNPAID" : paid < invoice.total ? "PARTIAL" : "PAID",
+    paymentStatus: invoicePaymentStatus(invoice.total, paid),
   };
 };
 export const expectedCash = (
@@ -83,6 +87,15 @@ export const collectionSchema = z
     (d) => d.allocations.reduce((s, a) => s + a.amount, 0) === d.amount,
     "Төлбөрийн хуваарилалтын нийлбэр төлөх дүнтэй тэнцүү байна.",
   );
+const invoiceLine = z.object({
+  serviceId: z.string().uuid(),
+  treatmentId: z.string().uuid().optional(),
+  quantity: z.coerce.number().int().min(1).max(100),
+});
+export const invoiceAddItemsSchema = z.object({
+  id: z.string().min(1).max(100),
+  items: z.array(invoiceLine).min(1).max(100),
+});
 export const invoiceSchema = z.object({
   patientId: z.string().uuid(),
   appointmentId: z.string().uuid().optional(),
@@ -98,3 +111,19 @@ export const invoiceSchema = z.object({
     .min(1)
     .max(100),
 });
+
+/** Allocation index from an idempotency key of the form `<uuid>:<n>`. */
+export const allocationIndex = (key: string) => {
+  const match = /:(\d+)$/.exec(key);
+  return match ? Number(match[1]) : Number.POSITIVE_INFINITY;
+};
+/**
+ * Orders split-payment rows by their numeric allocation index (0,1,2,…,10,11)
+ * instead of the database's lexicographic order ("…:10" < "…:2").
+ */
+export const byAllocationIndex = <T extends { idempotencyKey: string }>(
+  rows: readonly T[],
+) =>
+  [...rows].sort(
+    (a, b) => allocationIndex(a.idempotencyKey) - allocationIndex(b.idempotencyKey),
+  );

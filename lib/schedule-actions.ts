@@ -300,3 +300,60 @@ export async function removeLeave(id: string, actor: ScheduleActor) {
     return { ok: true };
   });
 }
+
+/**
+ * A doctor's weekly hours become dated requests (working-hours override or
+ * day off) for each day from the first editable date (scheduleLockDays) for
+ * `weeks` weeks. Each date goes through `saveLeave`, so the lock policy,
+ * pending-request rules and admin approval apply exactly as for single days.
+ * The shared weekly template (`Schedule`) is only edited by admins.
+ */
+export async function submitWeekAsRequests(
+  days: { weekday: number; off: boolean; startTime: string; endTime: string }[],
+  actor: ScheduleActor & { doctor: { id: string } },
+  weeks = 4,
+) {
+  const setting = await db.setting.findUnique({
+    where: { key: "scheduleLockDays" },
+  });
+  const policy = schedulePolicy(scheduleLockDays(setting?.value), today());
+  const start = actor.role === "ADMIN" ? today() : policy.editableFrom;
+  const schedules = await db.schedule.findMany({
+    where: { doctorId: actor.doctor.id },
+  });
+  const submitted: string[] = [];
+  const skipped: { date: string; reason: string }[] = [];
+  for (let offset = 0; offset < weeks * 7; offset++) {
+    const date = new Date(Date.parse(`${start}T12:00:00Z`) + offset * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+    const day = days.find((d) => d.weekday === weekday);
+    if (!day) continue;
+    const current = schedules.find((s) => s.weekday === weekday);
+    const unchanged = day.off
+      ? !current
+      : current?.startTime === day.startTime && current?.endTime === day.endTime;
+    if (unchanged) continue;
+    try {
+      await saveLeave(
+        {
+          doctorId: actor.doctor.id,
+          date,
+          kind: day.off ? "DAY_OFF" : "SCHEDULE_OVERRIDE",
+          startTime: day.off ? "00:00" : day.startTime,
+          endTime: day.off ? "23:59" : day.endTime,
+          reason: "Долоо хоногийн ажлын цаг",
+        },
+        actor,
+      );
+      submitted.push(date);
+    } catch (error) {
+      skipped.push({
+        date,
+        reason: error instanceof Error ? error.message : "Хадгалж чадсангүй.",
+      });
+    }
+  }
+  return { from: start, submitted, skipped };
+}

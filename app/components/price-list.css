@@ -1,0 +1,103 @@
+.price-page {
+  min-height: 100dvh;
+  padding-bottom: calc(90px + env(safe-area-inset-bottom));
+}
+.price-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 16px 16px 8px;
+}
+.price-head h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 5vw, 1.9rem);
+}
+.price-back {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: inherit;
+}
+.price-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  background: var(--background, #faf9f7);
+  border-bottom: 1px solid var(--line);
+}
+.price-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.price-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+  background: transparent;
+  color: inherit;
+}
+.price-chips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.price-chips::-webkit-scrollbar {
+  display: none;
+}
+.price-chips button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.price-chips button[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.price-main {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 8px 16px 24px;
+  display: grid;
+  gap: 18px;
+}
+.price-main h2 {
+  margin: 8px 0 0;
+  font-size: 18px;
+}
+.price-main .home-price-list small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (min-width: 768px) {
+  .price-cta {
+    display: none !important;
+  }
+}

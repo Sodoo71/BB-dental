@@ -413,22 +413,16 @@ test("inventory atomic stock, documents and export files", async () => {
   await book.xlsx.load(Uint8Array.from(await excel.body()).buffer);
   expect(book.getWorksheet("Төлбөр")!.rowCount).toBeGreaterThan(1);
 });
-test("public lookup requires a booking receipt session; CSRF blocked", async () => {
+test("phone-number lookup APIs are gone; CSRF blocked", async () => {
   const ctx = await playwrightRequest.newContext({ baseURL: origin });
-  expect(
-    (
-      await post(ctx, "/api/public/lookup", {
-        phone: phones.patient,
-        confirmed: false,
-      })
-    ).status(),
-  ).toBe(400);
-  const res = await post(ctx, "/api/public/lookup", {
-    phone: phones.patient,
-    confirmed: true,
-  });
-  expect(res.status()).toBe(403);
-  expect((await res.json()).appointments).toBeUndefined();
+  for (const action of ["lookup", "returning-contact"]) {
+    const res = await post(ctx, `/api/public/${action}`, {
+      phone: phones.patient,
+      confirmed: true,
+    });
+    expect(res.status()).toBe(404);
+  }
+  expect((await ctx.get("/my-bookings")).status()).toBe(404);
   expect(
     (
       await ctx.post("/api/public/booking", {
@@ -449,9 +443,6 @@ test("sidebar navigation leaves reports and follows the URL through back and for
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
   const nav = page.getByRole("navigation", { name: "Ажлын цэс" });
-  await page.getByRole("button", { name: "Цэс хураах", exact: true }).click();
-  await expect(page.locator(".erp-sidebar")).toHaveCSS("width", "96px");
-  await page.getByRole("button", { name: "Цэс дэлгэх", exact: true }).click();
   for (const [label, path, heading] of [
     ["Тайлан", "/erp/reports", "Санхүү, үйл ажиллагааны тайлан"],
     ["Хяналтын самбар", "/erp", "Хяналтын самбар"],
@@ -524,21 +515,21 @@ test("doctor submits dated working hours and cannot bypass admin approval", asyn
   await page.getByLabel("Нууц үг", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
-  await page.goto("/erp/schedules");
-  await expect(
-    page.getByRole("button", { name: "Долоо хоног засах" }),
-  ).toHaveCount(0);
-  await page.getByRole("button", { name: "Хуваарь үүсгэх" }).click();
-  const dialog = page.getByRole("dialog");
+  // Work-schedule calendar: open own row for an editable day (after the lock).
+  const editable = new Date(Date.parse(today()) + 12 * 86400000).toISOString().slice(0, 10);
+  await page.goto(`/erp/schedules?date=${editable}`);
+  await expect(page.getByRole("button", { name: "Долоо хоног засах" })).toHaveCount(0);
+  await page.locator(".wk-day-row").first().click();
+  await page.getByRole("button", { name: "Энэ өдрийн цаг өөрчлөх" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ажлын цаг өөрчлөх" });
   await expect(dialog.getByLabel("Эмч", { exact: true })).toBeDisabled();
-  await dialog.getByLabel("Ажиллах өдөр", { exact: true }).fill(day);
   await dialog.getByLabel("Эхлэх цаг", { exact: true }).fill("14:00");
   await dialog.getByLabel("Дуусах цаг", { exact: true }).fill("18:00");
   await dialog.getByRole("button", { name: "Хүсэлт илгээх" }).click();
   await expect(dialog).not.toBeVisible();
   expect(payload).toMatchObject({
     doctorId,
-    date: day,
+    date: editable,
     startTime: "14:00",
     endTime: "18:00",
     kind: "SCHEDULE_OVERRIDE",
@@ -560,14 +551,10 @@ test("admin creates working hours for a calendar date", async ({ page }) => {
   await page.getByLabel("Нууц үг", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Нэвтрэх", exact: true }).click();
   await expect(page).toHaveURL(/\/erp$/);
-  await page.goto("/erp/schedules");
-  await page.getByLabel("Хуваарийн сар").fill(day.slice(0, 7));
-  await page.getByRole("button", { name: new RegExp(`^${day}:`) }).click();
-  await page
-    .getByRole("button", { name: "Хуваарь үүсгэх", exact: true })
-    .click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Эмч", { exact: true }).selectOption(doctorId);
+  await page.goto(`/erp/schedules?date=${day}&doctor=${doctorId}`);
+  await page.locator(".wk-day-row").first().click();
+  await page.getByRole("button", { name: "Энэ өдрийн цаг өөрчлөх" }).click();
+  const dialog = page.getByRole("dialog", { name: "Ажлын цаг өөрчлөх" });
   await expect(dialog.getByLabel("Ажиллах өдөр", { exact: true })).toHaveValue(
     day,
   );
@@ -627,23 +614,22 @@ test("admin dashboard, patient card and responsive public UI", async ({
     path: "test-results/admin-mobile.png",
     fullPage: true,
   });
+  // Home: categories at a glance; a category sheet lists its services.
   await page.goto("/");
+  await expect(page.locator(".bloom-hero-copy h1")).toBeVisible();
+  await page.locator(".home-category").filter({ hasText: "Ерөнхий үзлэг" }).click();
   await expect(
-    page.getByRole("heading", { name: /Эрүүл инээмсэглэл/ }),
+    page.getByRole("dialog", { name: "Ерөнхий үзлэг" }).getByText(`QA Үзлэг ${phoneBase}`, { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText(`QA Үзлэг ${phoneBase}`, { exact: true }).first(),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Хаах", exact: true }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  const serviceBox = await page
-    .locator(".service-browser-item")
-    .first()
-    .boundingBox();
-  expect(serviceBox!.height).toBeLessThan(180);
+  const categoryBox = await page.locator(".home-category").first().boundingBox();
+  expect(categoryBox!.width).toBeLessThan(200);
+  await expect(page.locator(".home-sticky-cta")).toBeVisible();
   await page.screenshot({
     path: "test-results/home-mobile.png",
     fullPage: true,
@@ -651,53 +637,24 @@ test("admin dashboard, patient card and responsive public UI", async ({
   expect(errors).toEqual([]);
 });
 
-test("public visitor completes three-step booking and checks receipt-bound appointment", async ({
+test("public visitor books a general appointment on one screen", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page
-    .locator(".service-browser-item")
-    .filter({ hasText: `QA Үзлэг ${phoneBase}` })
-    .first()
-    .click();
+  await page.goto(`/booking?doctor=${doctorId}&date=${day}`);
+  await expect(page.getByRole("heading", { name: "Цаг захиалах" })).toBeVisible();
+  await expect(page.locator(".gb-doctor.is-selected")).toBeVisible();
+  await page.locator(".gb-slots-grid .time-slot-btn").first().click();
+  await page.getByLabel(/Нэр/).fill("QA Нийтийн захиалга");
+  await page.getByLabel(/Утасны дугаар/).fill(phones.public);
+  await page.getByLabel(/Гомдол/).fill("Араа өвдөж байна");
+  await page.getByRole("button", { name: "Цаг баталгаажуулах" }).click();
   await expect(
-    page.getByRole("heading", { name: "Эмч, өдөр, цагаа сонгох" }),
+    page.getByRole("heading", { name: "Таны цаг амжилттай бүртгэгдлээ" }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: `${day}: сул цагтай`, exact: true })
-    .click();
-  await page.locator(".public-booking-fields select").selectOption(doctorId);
-  await page.locator(".public-time-slots button").first().click();
-  await page.getByRole("button", { name: "Үргэлжлүүлэх", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Үгүй, анх удаа", exact: true })
-    .click();
-  await page.getByLabel("Утасны дугаар", { exact: true }).fill(phones.public);
-  await page
-    .getByLabel("Овог, нэр", { exact: true })
-    .fill("QA Нийтийн захиалга");
-  await page.getByRole("button", { name: "Захиалга илгээх" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Таны захиалга бүртгэгдлээ" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Миний захиалгыг харах" }).click();
-  await page.locator(".lookup-panel input").fill(phones.public);
-  await page
-    .locator(".lookup-panel")
-    .getByRole("button", { name: "Үргэлжлүүлэх", exact: true })
-    .click();
-  await expect(
-    page.getByText("— энэ дугаар зөв үү?", { exact: false }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Тийм, миний захиалгыг харуулах" })
-    .click();
-  await expect(page.locator(".lookup-results")).toContainText(
-    `QA Үзлэг ${phoneBase}`,
-  );
-  await expect(page.locator(".lookup-results")).not.toContainText(
-    "QA Нийтийн захиалга",
-  );
+  const saved = await db.appointment.findFirstOrThrow({
+    where: { patient: { phone: phones.public }, note: "Араа өвдөж байна" },
+  });
+  expect(saved.serviceId).toBeNull();
 });
 
 test("admin staff changes revoke sessions and settings reach the public catalog", async () => {
@@ -786,13 +743,6 @@ test("doctors hand over a patient and persist attributed internal notes", async 
   expect(
     (await other.get(`/api/export/patient?id=${patientId}`)).status(),
   ).toBe(200);
-  const lookup = await (
-    await post(admin, "/api/public/lookup", {
-      phone: phones.patient,
-      confirmed: true,
-    })
-  ).json();
-  expect(JSON.stringify(lookup)).not.toContain("Дотоод тэмдэглэл");
 });
 
 test("patient-card note entry and doctor transfer work in the browser", async ({
@@ -962,7 +912,7 @@ test("admin uploads service images and a PDF logo from the UI", async ({
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await page.goto("/erp/settings");
   await page
-    .getByRole("button", { name: "Лого ба тайлан", exact: true })
+    .getByRole("button", { name: "Эмнэлгийн мэдээлэл", exact: true })
     .click();
   await page
     .locator('input[type="file"]')
@@ -988,12 +938,11 @@ test("admin uploads service images and a PDF logo from the UI", async ({
   await page.goto("/");
   for (const logo of await page.locator(".brand-logo, .hero-logo").all())
     await expect(logo).toHaveAttribute("src", savedLogo);
-  await expect(
-    page
-      .locator(".service-browser-item")
-      .filter({ hasText: `QA Үзлэг ${phoneBase}` })
-      .getByRole("img"),
-  ).toBeVisible();
+  // Service images are stored (Cloudinary) and served in the public catalog.
+  const catalog = await (await page.request.get("/api/public/catalog")).json();
+  expect(
+    catalog.services.find((s: { name: string }) => s.name === `QA Үзлэг ${phoneBase}`)?.imageUrl,
+  ).toContain("res.cloudinary.com");
   for (const path of [
     "/login",
     "/register",
@@ -1386,7 +1335,7 @@ test("Telegram configuration and staff linking work in the redesigned settings U
 });
 
 let focusedServiceId: string;
-test("service eligibility drives suggestions and booking duration stays internal", async () => {
+test("public booking is general; staff may attach a service; any-doctor is auto-assigned", async () => {
   const create = await post(admin, "/api/erp/services", {
     name: `QA Тусгай ${phoneBase}`,
     category: "Тусгай",
@@ -1401,27 +1350,19 @@ test("service eligibility drives suggestions and booking duration stays internal
     (s: { id: string }) => s.id === focusedServiceId,
   );
   expect(service).not.toHaveProperty("duration");
-  const result = await (
-    await admin.get(
-      `/api/public/suggestions?serviceId=${focusedServiceId}&date=${day}`,
-    )
-  ).json();
-  expect(result.suggestions).toHaveLength(1);
-  expect(result.suggestions[0].doctor.id).toBe(doctorId);
-  const slot = result.suggestions[0].slots[0];
-  expect(slot).toBeTruthy();
-  expect(
+  const mins = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+  const general = Number(
     (
-      await post(admin, "/api/public/booking", {
-        name: "QA Нийтийн захиалга",
-        phone: phones.public,
-        doctorId: otherDoctorId,
-        serviceId: focusedServiceId,
-        date: day,
-        startTime: slot,
-      })
-    ).status(),
-  ).toBe(409);
+      await db.setting.findUnique({ where: { key: "generalAppointmentMinutes" } })
+    )?.value || 30,
+  );
+
+  // Public: a client-sent serviceId is ignored; length = general minutes.
+  const open = await (
+    await admin.get(`/api/public/availability?doctorId=${doctorId}&date=${day}`)
+  ).json();
+  const slot = open.slots[0];
+  expect(slot).toBeTruthy();
   await db.doctor.update({
     where: { id: doctorId },
     data: { telegramChatId: "22334455" },
@@ -1435,27 +1376,57 @@ test("service eligibility drives suggestions and booking duration stays internal
     startTime: slot,
   });
   expect(response.status(), await response.text()).toBe(201);
-  const id = (await response.json()).id;
-  const appointment = await db.appointment.findUniqueOrThrow({ where: { id } });
-  const mins = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
-  expect(mins(appointment.endTime) - mins(slot)).toBe(75);
-  const next = await (
+  const appointment = await db.appointment.findUniqueOrThrow({
+    where: { id: (await response.json()).id },
+  });
+  expect(appointment.serviceId).toBeNull();
+  expect(mins(appointment.endTime) - mins(slot)).toBe(general);
+
+  // The same time is now taken for that doctor (server re-checks overlap).
+  const again = await post(admin, "/api/public/booking", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    doctorId,
+    date: day,
+    startTime: slot,
+  });
+  expect(again.status()).toBe(409);
+
+  // "Аль ч эмч": no doctorId → the server assigns a doctor free at that time.
+  const anyOpen = await (
+    await admin.get(`/api/public/availability?date=${day}`)
+  ).json();
+  const anySlot = anyOpen.slots[0];
+  const anyResponse = await post(admin, "/api/public/booking", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    date: day,
+    startTime: anySlot,
+  });
+  expect(anyResponse.status(), await anyResponse.text()).toBe(201);
+  const assigned = await anyResponse.json();
+  expect(assigned.doctorName).toBeTruthy();
+
+  // Staff booking with a service uses the service duration (75).
+  const staffOpen = await (
     await admin.get(
-      `/api/public/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
+      `/api/erp/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
     )
   ).json();
-  expect(
-    next.slots.some((s: string) => s >= slot && s < appointment.endTime),
-  ).toBe(false);
-  const lookup = await (
-    await post(admin, "/api/public/lookup", {
-      phone: phones.public,
-      confirmed: true,
-    })
-  ).json();
-  expect(
-    lookup.appointments.find((a: { id: string }) => a.id === id),
-  ).not.toHaveProperty("endTime");
+  const staffSlot = staffOpen.slots[0];
+  const staff = await post(admin, "/api/erp/appointments", {
+    name: "QA Нийтийн захиалга",
+    phone: phones.public,
+    doctorId,
+    serviceId: focusedServiceId,
+    date: day,
+    startTime: staffSlot,
+  });
+  expect(staff.status(), await staff.text()).toBe(201);
+  const staffAppointment = await db.appointment.findUniqueOrThrow({
+    where: { id: (await staff.json()).id },
+  });
+  expect(mins(staffAppointment.endTime) - mins(staffSlot)).toBe(75);
 });
 
 test("Telegram booking buttons check the doctor, stale schedule and terminal states", async () => {
@@ -1514,7 +1485,7 @@ test("Telegram booking buttons check the doctor, stale schedule and terminal sta
   ).toBe(1);
   const available = await (
     await admin.get(
-      `/api/public/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
+      `/api/erp/availability?doctorId=${doctorId}&serviceId=${focusedServiceId}&date=${day}`,
     )
   ).json();
   expect(
@@ -1627,6 +1598,7 @@ test("guided dental chart, team calendar and persistent dark theme work for staf
   await expect(page).toHaveURL(/\/erp$/);
   await expect(page.locator(".role-actions")).toContainText("Багийн хуваарь");
   await page.goto("/erp/schedules");
+  await page.getByRole("group", { name: "Харагдац" }).getByRole("button", { name: "Сар", exact: true }).click();
   await page.getByLabel("Хуваарийн сар").fill(day.slice(0, 7));
   await page.getByRole("button", { name: new RegExp(`^${day}:`) }).click();
   await expect(page.locator(".roster-day-detail")).toContainText(
@@ -1683,7 +1655,7 @@ test("guided dental chart, team calendar and persistent dark theme work for staf
     .click();
 });
 
-test("role workspaces show focused actions and public suggested times complete the selection", async ({
+test("role workspaces show focused actions and public quick slots preselect the booking time", async ({
   page,
   browser,
 }) => {
@@ -1707,91 +1679,29 @@ test("role workspaces show focused actions and public suggested times complete t
     });
     const staffPage = await context.newPage();
     await staffPage.goto(`${origin}/erp`);
+    // Role dashboards (mobile-first): sections and quick actions per role.
     if (role === "DOCTOR") {
-      await expect(
-        staffPage.getByRole("heading", { name: "Өнөөдрийн үзлэг" }),
-      ).toBeVisible();
-      await expect(
-        staffPage.getByRole("heading", { name: "Миний хуваарь" }),
-      ).toBeVisible();
-      for (const action of ["Шинэчлэх", "Өмнөх сар", "Дараах сар"]) {
-        const button = staffPage.getByRole("button", {
-          name: action,
-          exact: true,
-        });
-        await expect(button.getByText(action, { exact: true })).toBeVisible();
-        await expect
-          .poll(() =>
-            button.evaluate((control) => {
-              const label = control
-                .querySelector("span")
-                ?.getBoundingClientRect();
-              const icon = control
-                .querySelector("svg")
-                ?.getBoundingClientRect();
-              const frame = control.getBoundingClientRect();
-              return Boolean(
-                label &&
-                icon &&
-                label.left >= frame.left &&
-                label.right <= frame.right &&
-                label.bottom <= frame.bottom &&
-                label.top >= icon.bottom,
-              );
-            }),
-          )
-          .toBe(true);
-      }
+      await expect(staffPage.getByRole("region", { name: "Өнөөдрийн өвчтөнүүд" })).toBeVisible();
+      await expect(staffPage.getByRole("navigation", { name: "Хурдан үйлдэл" })).toContainText("Миний цагууд");
     } else {
-      await expect(staffPage.locator(".role-actions")).toContainText(
-        "Касс, төлбөр",
-      );
-    }
-    await staffPage
-      .getByRole("button", { name: "Бараан горим", exact: true })
-      .click();
-    if (role === "DOCTOR") {
-      await expect(
-        staffPage.getByRole("heading", { name: "Өвчтөний жагсаалт" }),
-      ).toBeVisible();
-      await expect(
-        staffPage.getByRole("heading", { name: "Эмчийн тэмдэглэл" }),
-      ).toBeVisible();
-    } else {
-      await expect(staffPage.locator(".metric-grid")).toBeVisible();
-      await expect(staffPage.locator(".role-actions")).toBeVisible();
+      await expect(staffPage.getByRole("region", { name: "Өнөөдрийн цагууд" })).toBeVisible();
+      await expect(staffPage.getByRole("navigation", { name: "Хурдан үйлдэл" })).toContainText("Шинэ цаг");
     }
     await staffPage.screenshot({
-      path: `test-results/${role.toLowerCase()}-workspace-dark.png`,
+      path: `test-results/${role.toLowerCase()}-workspace.png`,
       fullPage: true,
     });
-    await staffPage.goto(`${origin}/erp/calendar`);
+    await staffPage.goto(`${origin}/erp/${role === "DOCTOR" ? "calendar" : "appointments"}`);
     await expect(
-      staffPage.getByRole("heading", { name: "Хэн, хэзээ ажиллах вэ?" }),
+      staffPage.getByRole("heading", { name: "Цагийн захиалгын хуанли" }),
     ).toBeVisible();
     await context.close();
   }
   await desk.dispose();
+  // Home «Цаг авах» opens the general booking (no service step).
   await page.goto("/");
-  await page
-    .locator(".service-browser-item")
-    .filter({ hasText: `QA Тусгай ${phoneBase}` })
-    .click();
-  await page
-    .getByRole("button", { name: `${day}: сул цагтай`, exact: true })
-    .click();
-  await expect(page.locator(".suggestion-list article")).toHaveCount(1);
-  await expect(
-    page.locator(".booking-selected-service").first(),
-  ).not.toContainText("минут");
-  await page.locator(".suggestion-list article button").first().click();
-  await expect(page.locator(".public-time-slots button.selected")).toHaveCount(
-    1,
-  );
-  await page.getByRole("button", { name: "Үргэлжлүүлэх", exact: true }).click();
-  await expect(page.locator(".public-booking-summary")).toContainText(
-    `QA Тусгай ${phoneBase}`,
-  );
+  await page.locator(".header-book").click();
+  await expect(page.getByRole("heading", { name: "Цаг захиалах" })).toBeVisible();
   await page.getByRole("button", { name: "Бараан горим", exact: true }).click();
   await page.screenshot({
     path: "test-results/suggested-booking-dark.png",

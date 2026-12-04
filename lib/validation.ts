@@ -1,3 +1,5 @@
+import { isCloudinaryImage } from "./cloudinary";
+import { validDuration } from "./tariff-import";
 import { z } from "zod";
 import {
   dateSchema,
@@ -22,8 +24,40 @@ export const serviceSchema = z.object({
     ])
     .default(""),
   price: moneySchema,
-  duration: z.coerce.number().int().min(15).max(480),
+  duration: z.coerce
+    .number()
+    .int()
+    .refine(validDuration, "Хугацаа 5–480 минут, 5-д хуваагддаг байна."),
   active: z.boolean().default(true),
+});
+export const serviceCategorySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(300).default(""),
+  icon: z.string().trim().max(8).default(""),
+  imageUrl: z
+    .string()
+    .refine((v) => !v || isCloudinaryImage(v), "Зургийг Cloudinary upload-аар оруулна уу.")
+    .default(""),
+  sortOrder: z.coerce.number().int().min(0).max(10000).default(0),
+  active: z.boolean().default(true),
+});
+export const serviceBulkSchema = z.object({
+  items: z
+    .array(
+      z
+        .object({
+          id: z.string().uuid(),
+          duration: z.coerce
+            .number()
+            .int()
+            .refine(validDuration, "Хугацаа 5–480 минут, 5-д хуваагддаг байна.")
+            .optional(),
+          active: z.boolean().optional(),
+        })
+        .refine((i) => i.duration !== undefined || i.active !== undefined, "Өөрчлөлт алга."),
+    )
+    .min(1)
+    .max(500),
 });
 export const patientSchema = z.object({
   name: text,
@@ -80,11 +114,16 @@ export const userSchema = z.object({
   role: z.enum(roles),
   password: passwordSchema,
   active: z.boolean().default(true),
+  /** ADMIN only: also works as a doctor (bookable, schedule, Telegram). */
+  alsoDoctor: z.boolean().optional(),
 });
 export const registrationSchema = z
   .object({
     name: text,
-    email: emailSchema,
+    email: emailSchema
+      .or(z.literal(""))
+      .transform((value) => value || null)
+      .optional(),
     phone: phoneSchema,
     telegramChatId: telegramSchema,
     password: passwordSchema,

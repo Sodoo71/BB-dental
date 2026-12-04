@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { ApiError } from "./http";
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export type ImagePurpose = "doctors" | "services" | "logo";
+export type ImagePurpose = "doctors" | "services" | "logo" | "hero";
+export const IMAGE_PURPOSES: readonly ImagePurpose[] = ["doctors", "services", "logo", "hero"];
 export function cloudinaryConfig() {
   let cloudName = process.env.CLOUDINARY_CLOUD_NAME,
     apiKey = process.env.CLOUDINARY_API_KEY,

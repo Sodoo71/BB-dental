@@ -10,6 +10,7 @@ import "./globals.css";
 import "./erp/erp.css";
 import "./v2-theme.css";
 import "./styles/bloom.css";
+import "./styles/modern-design.css";
 import ThemeToggle from "./components/theme-toggle";
 import { ClinicBrandingProvider } from "./components/clinic-branding";
 
@@ -25,13 +26,6 @@ export default function RootLayout({
 }) {
   return (
     <html lang="mn" suppressHydrationWarning>
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('bb-theme');document.documentElement.dataset.theme=t==='light'||t==='dark'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch(e){}})()`,
-          }}
-        />
-      </head>
       <body>
         <ClinicBrandingProvider>
           {children}

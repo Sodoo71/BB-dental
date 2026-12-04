@@ -1,12 +1,12 @@
 import BrandLoader from "../components/brand-loader";
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { ErpShell } from "./shell";
-import "./doctor-home.css";
+import LoginRedirect from "./login-redirect";
+import "./roles/doctor/doctor-home.css";
 async function Protected({ children }: { children: React.ReactNode }) {
   const user = await currentUser();
-  if (!user) redirect("/login");
+  if (!user) return <LoginRedirect />;
   return (
     <ErpShell
       user={{
@@ -16,6 +16,7 @@ async function Protected({ children }: { children: React.ReactNode }) {
         role: user.role,
         doctorId: user.doctor?.id,
         imageUrl: user.doctor?.imageUrl,
+        modules: user.modules,
       }}
     >
       {children}

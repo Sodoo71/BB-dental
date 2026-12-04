@@ -1,0 +1,303 @@
+/* =========================================================================
+   DOCTOR HOME DASHBOARD - 2026 NEXT-GEN GLASS SAAS DESIGN
+   ========================================================================= */
+
+.doctor-home-dashboard {
+  --dash-accent: #14b8a6;
+  --dash-accent-hover: #0d9488;
+  --dash-soft: rgba(30, 41, 59, 0.6);
+  --dash-line: rgba(255, 255, 255, 0.08);
+  --dash-muted: #94a3b8;
+  max-width: 1480px;
+  margin-inline: auto;
+  color: #f8fafc;
+}
+
+.doctor-home-heading,
+.doctor-home-card-heading,
+.doctor-home-month,
+.doctor-home-notes-patient {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.doctor-home-heading {
+  margin-block-end: 28px;
+}
+
+.doctor-home-heading h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.2vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.doctor-home-heading p {
+  margin: 0 0 6px;
+  color: var(--dash-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.doctor-home-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(290px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.doctor-home-column,
+.doctor-home-clinical {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.doctor-home-clinical {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: stretch;
+}
+
+/* Hero Section */
+.doctor-home-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 250px;
+  padding: clamp(22px, 3vw, 34px);
+  border-radius: 24px;
+  background: linear-gradient(135deg, #092c29 0%, #061c1a 60%, #0d3834 100%);
+  border: 1px solid rgba(20, 184, 166, 0.25);
+  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5), 0 0 25px rgba(20, 184, 166, 0.15) inset;
+  color: #fff;
+}
+
+.doctor-home-hero::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle at 80% 30%, rgba(20, 184, 166, 0.18) 0%, transparent 60%);
+  content: "";
+}
+
+.doctor-home-hero-content {
+  position: relative;
+  max-width: 320px;
+}
+
+.doctor-home-hero h2 {
+  margin: 0 0 8px;
+  color: #ccfbf1;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.doctor-home-hero-total {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-block-end: 22px;
+}
+
+.doctor-home-hero-total strong {
+  font-size: clamp(48px, 6vw, 68px);
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.doctor-home-hero-total span {
+  color: #99f6e4;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.doctor-home-hero-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.doctor-home-hero-metrics > div {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(12px);
+}
+
+.doctor-home-hero-metrics > div:last-child {
+  background: rgba(20, 184, 166, 0.15);
+  border-color: rgba(20, 184, 166, 0.3);
+  color: #ccfbf1;
+}
+
+.doctor-home-hero-metrics span {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.doctor-home-hero-metrics strong {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+/* Glass Cards */
+.doctor-home-card {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+  background: rgba(17, 24, 39, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 15px 35px -5px rgba(0, 0, 0, 0.3);
+}
+
+.doctor-home-card:hover {
+  border-color: rgba(20, 184, 166, 0.25);
+}
+
+.doctor-home-card-heading h2,
+.doctor-home-card-heading h3 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.doctor-home-card-heading p {
+  margin: 4px 0 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+/* Patient List */
+.doctor-home-patient-list,
+.doctor-home-upcoming ul,
+.doctor-home-notes-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doctor-home-patient-list button,
+.doctor-home-upcoming li a {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.4);
+  color: #f8fafc;
+  text-align: start;
+  transition: all 0.2s ease;
+}
+
+.doctor-home-patient-list button[aria-pressed="true"],
+.doctor-home-patient-list button:hover,
+.doctor-home-upcoming li a:hover {
+  border-color: rgba(20, 184, 166, 0.4);
+  background: rgba(20, 184, 166, 0.12);
+  transform: translateX(4px);
+}
+
+.doctor-home-initials {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.doctor-home-patient-list time {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #38bdf8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Calendar widget */
+.doctor-home-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+}
+
+.doctor-home-calendar button {
+  position: relative;
+  min-height: 40px;
+  padding: 6px 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  background: rgba(30, 41, 59, 0.3);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.doctor-home-calendar button:hover {
+  border-color: #14b8a6;
+  color: #ffffff;
+}
+
+.doctor-home-calendar button[aria-pressed="true"] {
+  background: #0f766e;
+  border-color: #14b8a6;
+  color: #ffffff;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(20, 184, 166, 0.3);
+}
+
+/* Smart Intercom quick actions in doctor home */
+.doctor-intercom-quick-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.doctor-intercom-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.doctor-intercom-btn:hover {
+  background: rgba(20, 184, 166, 0.2);
+  border-color: #14b8a6;
+  color: #2dd4bf;
+}

@@ -8,16 +8,71 @@ import { dateSchema, moneySchema, today, methodNames, nowTime } from "./domain";
 import { defaultMethodIds } from "./payment-methods";
 import { workIntervals } from "./work-schedule";
 import { doctorLock, notifyDoctor } from "./booking";
+import { earliestAvailability } from "./availability-suggestions";
+import { apiModules } from "./modules";
+import { receptionHome } from "./role-dashboards";
 import {
+  byAllocationIndex,
+  invoiceAddItemsSchema,
   collectionSchema,
   expectedCash,
   invoiceBalance,
   invoiceSchema,
   queueTransitions,
 } from "./reception-domain";
+import {
+  InvoiceMathError,
+  MAX_INVOICE_AMOUNT,
+  invoiceNetTotal,
+  invoiceSubtotal,
+} from "./invoice-math";
 type Tx = Prisma.TransactionClient;
-export function receptionOnly(actor: Pick<Actor, "role">) {
-  if (actor.role !== "RECEPTION")
+
+/** Prices invoice lines from the database (service price or treatment amount). */
+async function priceInvoiceItems(
+  tx: Tx,
+  patientId: string,
+  lines: { serviceId: string; treatmentId?: string; quantity: number }[],
+) {
+  const items = [];
+  for (const item of lines) {
+    const service = await tx.service.findUniqueOrThrow({
+      where: { id: item.serviceId },
+    });
+    let price = service.price;
+    if (item.treatmentId) {
+      const t = await tx.treatment.findUniqueOrThrow({
+        where: { id: item.treatmentId },
+      });
+      if (
+        t.patientId !== patientId ||
+        t.serviceId !== item.serviceId ||
+        item.quantity !== 1
+      )
+        throw new ApiError(400, "Эмчилгээний мэдээлэл зөрж байна.");
+      price = t.amount;
+    } else if (!service.active)
+      throw new ApiError(400, "Идэвхтэй үйлчилгээ сонгоно уу.");
+    items.push({
+      serviceId: item.serviceId,
+      treatmentId: item.treatmentId,
+      quantity: item.quantity,
+      description: service.name,
+      unitPrice: price,
+    });
+  }
+  return items;
+}
+/** Reception work: RECEPTION, and ADMIN (who may cover the front desk). */
+export const RECEPTION_ROLES = ["RECEPTION", "ADMIN"] as const;
+export function receptionOnly(
+  actor: Pick<Actor, "role" | "extraModules">,
+  resource: string,
+) {
+  if (
+    !(RECEPTION_ROLES as readonly string[]).includes(actor.role) &&
+    !apiModules("reception", resource).some((m) => actor.extraModules.includes(m))
+  )
     throw new ApiError(403, "Зөвхөн ресепшн хандах эрхтэй.");
 }
 const invoiceInclude = {
@@ -31,6 +86,12 @@ const invoiceInclude = {
     },
   },
 } as const;
+/** Clinic-local date `n` days before today (YYYY-MM-DD). */
+function daysAgo(n: number) {
+  return new Date(Date.parse(`${today()}T12:00:00Z`) - n * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
 async function lock(tx: Tx, key: string) {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))::text AS locked`;
 }
@@ -57,7 +118,7 @@ export async function receptionAction(
   action: string,
   input: unknown,
 ) {
-  receptionOnly(actor);
+  receptionOnly(actor, action);
   if (action === "check-in") {
     const d = z
       .object({
@@ -181,27 +242,7 @@ export async function receptionAction(
         if (!a || a.patientId !== d.patientId)
           throw new ApiError(400, "Захиалгын өвчтөн зөрж байна.");
       }
-      const items = [];
-      for (const item of d.items) {
-        const service = await tx.service.findUniqueOrThrow({
-          where: { id: item.serviceId },
-        });
-        let price = service.price;
-        if (item.treatmentId) {
-          const t = await tx.treatment.findUniqueOrThrow({
-            where: { id: item.treatmentId },
-          });
-          if (
-            t.patientId !== d.patientId ||
-            t.serviceId !== item.serviceId ||
-            item.quantity !== 1
-          )
-            throw new ApiError(400, "Эмчилгээний мэдээлэл зөрж байна.");
-          price = t.amount;
-        } else if (!service.active)
-          throw new ApiError(400, "Идэвхтэй үйлчилгээ сонгоно уу.");
-        items.push({ ...item, description: service.name, unitPrice: price });
-      }
+      const items = await priceInvoiceItems(tx, d.patientId, d.items);
       const result = await tx.invoice.create({
         data: {
           patientId: d.patientId,
@@ -216,11 +257,28 @@ export async function receptionAction(
       await log(tx, actor, "INVOICE_CREATED", "invoice", result.id);
       return result;
     }
+    if (action === "invoice-add-items") {
+      // Reception adds the services performed at the visit to a DRAFT invoice
+      // (e.g. the empty draft a doctor's handoff created). Prices come from
+      // the database only.
+      const d = invoiceAddItemsSchema.parse(input);
+      await lock(tx, `invoice:${d.id}`);
+      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id: d.id } });
+      if (invoice.status !== "DRAFT")
+        throw new ApiError(409, "Баталгаажсан нэхэмжлэхийг өөрчлөхгүй.");
+      const items = await priceInvoiceItems(tx, invoice.patientId, d.items);
+      await tx.invoiceItem.createMany({
+        data: items.map((item) => ({ ...item, invoiceId: d.id })),
+      });
+      await log(tx, actor, "INVOICE-ADD-ITEMS", "invoice", d.id);
+      return { ok: true };
+    }
     if (action === "invoice-remove-item" || action === "invoice-finalize") {
       const d = z
         .object({
           id: z.string().min(1).max(100),
           itemId: z.string().uuid().optional(),
+          discount: z.coerce.number().int().min(0).optional(),
         })
         .parse(input);
       await lock(tx, `invoice:${d.id}`);
@@ -236,15 +294,26 @@ export async function receptionAction(
           where: { id: d.itemId, invoiceId: d.id },
         });
       } else {
-        const total = invoice.items.reduce(
-          (s, i) => s + i.quantity * i.unitPrice,
-          0,
-        );
-        if (!invoice.items.length || total > 1_000_000_000)
+        const subtotal = invoiceSubtotal(invoice.items);
+        if (!invoice.items.length || subtotal > MAX_INVOICE_AMOUNT)
           throw new ApiError(400, "Нэхэмжлэхийн дүн буруу байна.");
+        const discount = d.discount ?? invoice.discount;
+        let total: number;
+        try {
+          total = invoiceNetTotal(subtotal, discount);
+        } catch (error) {
+          if (error instanceof InvoiceMathError)
+            throw new ApiError(400, error.message);
+          throw error;
+        }
         await tx.invoice.update({
           where: { id: d.id },
-          data: { status: "FINALIZED", total, finalizedAt: new Date() },
+          data: {
+            status: "FINALIZED",
+            discount,
+            total,
+            finalizedAt: new Date(),
+          },
         });
       }
       await log(tx, actor, action.toUpperCase(), "invoice", d.id);
@@ -256,10 +325,11 @@ export async function receptionAction(
       await lock(tx, `cash:${actor.id}`);
       await lock(tx, `invoice:${d.invoiceId}`);
       await lock(tx, "payment-methods");
-      const existing = await tx.payment.findMany({
-        where: { idempotencyKey: { startsWith: `${d.idempotencyKey}:` } },
-        orderBy: { idempotencyKey: "asc" },
-      });
+      const existing = byAllocationIndex(
+        await tx.payment.findMany({
+          where: { idempotencyKey: { startsWith: `${d.idempotencyKey}:` } },
+        }),
+      );
       if (existing.length) {
         if (
           existing.length !== d.allocations.length ||
@@ -488,7 +558,7 @@ export async function receptionData(
   resource: string,
   q: URLSearchParams,
 ) {
-  receptionOnly(actor);
+  receptionOnly(actor, resource);
   const date = dateSchema.parse(q.get("date") || today());
   const from = dateSchema.parse(q.get("from") || date);
   const to = dateSchema.parse(q.get("to") || from);
@@ -519,13 +589,14 @@ export async function receptionData(
     });
     const group = payment.idempotencyKey.match(/^([0-9a-f-]{36}):\d+$/i)?.[1];
     const payments = group
-      ? await db.payment.findMany({
-          where: {
-            invoiceId: payment.invoiceId,
-            idempotencyKey: { startsWith: `${group}:` },
-          },
-          orderBy: { idempotencyKey: "asc" },
-        })
+      ? byAllocationIndex(
+          await db.payment.findMany({
+            where: {
+              invoiceId: payment.invoiceId,
+              idempotencyKey: { startsWith: `${group}:` },
+            },
+          }),
+        )
       : [payment];
     const cashier = await db.user.findUnique({
       where: { id: payment.createdById },
@@ -608,6 +679,59 @@ export async function receptionData(
       include: invoiceInclude,
     });
     return { ...i, ...invoiceBalance(i) };
+  }
+  if (resource === "home") {
+    // Front-desk dashboard: today's work and the cashier's own session only.
+    return receptionHome(actor);
+  }
+  if (resource === "next-free-slot") {
+    // Walk-in helper: the nearest open general-appointment time (today first).
+    const doctorId = q.get("doctorId");
+    const items = await earliestAvailability(
+      null,
+      doctorId ? z.string().uuid().parse(doctorId) : undefined,
+      today(),
+    );
+    return { slot: items[0] ?? null, options: items.slice(0, 6) };
+  }
+  if (resource === "unbilled-visits") {
+    // Visits that happened (arrived/completed) but have no invoice yet, so
+    // reception can enter the performed services at the POS.
+    const patientId = q.get("patientId");
+    return {
+      items: await db.appointment.findMany({
+        where: {
+          ...(patientId ? { patientId: z.string().uuid().parse(patientId) } : {}),
+          status: { in: ["ARRIVED", "COMPLETED"] },
+          invoices: { none: {} },
+          date: { gte: daysAgo(30) },
+        },
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          status: true,
+          note: true,
+          patientId: true,
+          patient: { select: { name: true, phone: true } },
+          doctor: { select: { name: true } },
+          service: { select: { id: true, name: true } },
+        },
+        orderBy: [{ date: "desc" }, { startTime: "desc" }],
+        take: 50,
+      }),
+    };
+  }
+  if (resource === "recent-services") {
+    // Services most often billed in the last 30 days (POS quick picks).
+    const rows = await db.invoiceItem.groupBy({
+      by: ["serviceId"],
+      where: { invoice: { createdAt: { gte: new Date(Date.now() - 30 * 86_400_000) } } },
+      _count: { _all: true },
+      orderBy: { _count: { serviceId: "desc" } },
+      take: 8,
+    });
+    return { serviceIds: rows.map((r) => r.serviceId) };
   }
   if (resource === "unbilled") {
     return {

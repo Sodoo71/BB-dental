@@ -1,45 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import HomeCatalog from "./home-catalog";
+import { useState } from "react";
 import Link from "next/link";
+import { Clock, ExternalLink, MapPin, Menu, Phone, X } from "lucide-react";
 import Hero from "./home/Hero";
+import CategoryCards from "./home/category-cards";
+import DoctorStrip from "./home/doctor-strip";
 import { ClinicLogo } from "./clinic-branding";
-import { api } from "../erp/ui";
+import { useResource, type Entity } from "../erp/ui";
+import type { CategoryRow } from "@/lib/service-categories";
+import "./home/home-mobile.css";
 
-function Icon({ name }: { name: "phone" | "pin" }) {
-  return (
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {name === "phone" ? (
-        <path d="M21 16v4a1 1 0 0 1-1 1C10 21 3 14 3 4a1 1 0 0 1 1-1h4l1 5-3 2a16 16 0 0 0 8 8l2-3Z" />
-      ) : (
-        <>
-          <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z" />
-          <circle cx="12" cy="10" r="3" />
-        </>
-      )}
-    </svg>
-  );
-}
+type Catalog = {
+  clinic?: Record<string, string>;
+  services: Entity[];
+  categories: CategoryRow[];
+  doctors: Entity[];
+};
+
 function Brand({ name = "BB Dental Clinic" }: { name?: string }) {
   return (
-    <a href="#home" className="brand" aria-label="BB Dental Clinic нүүр хуудас">
-      <ClinicLogo
-        width={60}
-        height={60}
-        alt="BB Dental лого"
-        className="brand-logo"
-      />
+    <a href="#home" className="brand" aria-label={`${name} нүүр хуудас`}>
+      <ClinicLogo width={44} height={44} alt="" className="brand-logo" />
       <span>
         <span className="brand-name">{name}</span>
         <span className="brand-caption">CLINIC & CARE</span>
@@ -47,42 +29,31 @@ function Brand({ name = "BB Dental Clinic" }: { name?: string }) {
     </a>
   );
 }
+
+/**
+ * Public home (mobile-first): what the clinic does, who treats, how to book.
+ * Every text and image comes from the admin CMS (Тохиргоо › Нүүр хуудас).
+ */
 export default function HomePage() {
-  const [clinic, setClinic] = useState<Record<string, string>>({});
-  const contactPhone = clinic.phone ?? "9596-3531";
-  const contactEmail = clinic.email ?? "sodoosodbileg71@gmail.com";
-  const tel = `tel:+976${contactPhone.replace(/\D/g, "").replace(/^976/, "")}`;
+  const { data, loading } = useResource<Catalog>("/api/public/catalog");
+  const clinic = data?.clinic ?? {};
   const [menuOpen, setMenuOpen] = useState(false);
-  useEffect(() => {
-    let request: AbortController | undefined;
-    async function refreshClinic() {
-      request?.abort();
-      const controller = new AbortController();
-      request = controller;
-      try {
-        const { clinic } = await api<{ clinic: Record<string, string> }>(
-          "/api/public/clinic",
-          "GET",
-          undefined,
-          controller.signal,
-        );
-        if (clinic && !controller.signal.aborted) setClinic(clinic);
-      } catch {
-        // Keep the currently displayed settings during a connection failure.
-      }
-    }
-    void refreshClinic();
-    window.addEventListener("focus", refreshClinic);
-    return () => {
-      request?.abort();
-      window.removeEventListener("focus", refreshClinic);
-    };
-  }, []);
+  const name = clinic.clinicName || "BB Dental Clinic";
+  const phone = clinic.phone || "9596-3531";
+  const tel = `tel:+976${phone.replace(/\D/g, "").replace(/^976/, "")}`;
+  const whyUs = (clinic.whyUs || "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const nav = [
+    ["#services", "Үйлчилгээ"],
+    ["#doctors", "Эмч нар"],
+    ["/prices", "Үнийн жагсаалт"],
+    ["#contact", "Холбоо барих"],
+  ] as const;
+
   return (
-    <div className="public-home">
+    <div className="public-home home-v3">
       <header className="site-header">
         <div className="header-inner">
-          <Brand name={clinic.clinicName} />
+          <Brand name={name} />
           <button
             className="menu-toggle"
             aria-label={menuOpen ? "Цэс хаах" : "Цэс нээх"}
@@ -90,25 +61,20 @@ export default function HomePage() {
             aria-controls="main-nav"
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            {menuOpen ? "✕" : "☰"}
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
-          <nav
-            id="main-nav"
-            className={`main-nav ${menuOpen ? "is-open" : ""}`}
-            aria-label="Үндсэн цэс"
-          >
-            <a href="#services" onClick={() => setMenuOpen(false)}>
-              Үйлчилгээ
-            </a>
-            <a href="#doctors" onClick={() => setMenuOpen(false)}>
-              Эмч нар
-            </a>
-            <Link href="/booking" onClick={() => setMenuOpen(false)}>
-              Цаг захиалга
-            </Link>
-            <a href="#contact" onClick={() => setMenuOpen(false)}>
-              Холбоо барих
-            </a>
+          <nav id="main-nav" className={`main-nav ${menuOpen ? "is-open" : ""}`} aria-label="Үндсэн цэс">
+            {nav.map(([href, label]) =>
+              href.startsWith("/") ? (
+                <Link key={href} href={href} onClick={() => setMenuOpen(false)}>
+                  {label}
+                </Link>
+              ) : (
+                <a key={href} href={href} onClick={() => setMenuOpen(false)}>
+                  {label}
+                </a>
+              ),
+            )}
             <a href="/login" className="mobile-staff-link">
               Ажилтны нэвтрэх
             </a>
@@ -117,91 +83,139 @@ export default function HomePage() {
             <a className="staff-access" href="/login">
               Ажилтны нэвтрэх
             </a>
-            {contactPhone && (
-              <a href={tel} className="phone-link">
-                <Icon name="phone" />
-                <span>+976 {contactPhone}</span>
-              </a>
-            )}
+            <a href={tel} className="phone-link header-phone-btn">
+              <Phone size={15} aria-hidden="true" />
+              <span>{phone}</span>
+            </a>
             <Link href="/booking" className="button header-book">
               Цаг авах
             </Link>
           </div>
         </div>
       </header>
+
       <main>
-        <Hero clinicName={clinic.clinicName} />
-        <HomeCatalog />
+        <Hero
+          clinicName={name}
+          clinicPhone={phone}
+          title={clinic.heroTitle}
+          subtitle={clinic.heroSubtitle}
+          imageUrl={clinic.heroImageUrl}
+        />
+
+        <section className="home-section" id="services" aria-labelledby="services-heading">
+          <div className="home-section-head">
+            <h2 id="services-heading">Үйлчилгээ</h2>
+            <Link href="/prices" className="home-section-link">
+              Үнийн жагсаалт →
+            </Link>
+          </div>
+          <CategoryCards categories={data?.categories ?? []} services={data?.services ?? []} loading={loading} />
+        </section>
+
+        <section className="home-section" id="doctors" aria-labelledby="doctors-heading">
+          <div className="home-section-head">
+            <h2 id="doctors-heading">Эмч нар</h2>
+          </div>
+          <DoctorStrip doctors={data?.doctors ?? []} loading={loading} />
+        </section>
+
+        {whyUs.length > 0 && (
+          <section className="home-section" aria-labelledby="why-heading">
+            <div className="home-section-head">
+              <h2 id="why-heading">Яагаад бид</h2>
+            </div>
+            <ul className="home-why">
+              {whyUs.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="home-section home-contact" id="contact" aria-labelledby="contact-heading">
+          <div className="home-section-head">
+            <h2 id="contact-heading">Холбоо барих</h2>
+          </div>
+          <ul className="home-contact-list">
+            {clinic.address && (
+              <li>
+                <MapPin size={20} aria-hidden="true" />
+                <span>{clinic.address}</span>
+              </li>
+            )}
+            <li>
+              <Phone size={20} aria-hidden="true" />
+              <a href={tel}>+976 {phone}</a>
+            </li>
+            {clinic.hours && (
+              <li>
+                <Clock size={20} aria-hidden="true" />
+                <span>{clinic.hours}</span>
+              </li>
+            )}
+          </ul>
+          <div className="home-contact-actions">
+            <a
+              href={`https://maps.google.com/?q=${encodeURIComponent(clinic.address || name)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="button button-outline"
+            >
+              Газрын зураг <ExternalLink size={16} aria-hidden="true" />
+            </a>
+            {clinic.facebookUrl && (
+              <a href={clinic.facebookUrl} target="_blank" rel="noreferrer" className="button button-outline">
+                Facebook
+              </a>
+            )}
+            {clinic.instagramUrl && (
+              <a href={clinic.instagramUrl} target="_blank" rel="noreferrer" className="button button-outline">
+                Instagram
+              </a>
+            )}
+          </div>
+        </section>
       </main>
-      <footer className="site-footer" id="contact">
+
+      <footer className="site-footer">
         <div className="footer-inner">
           <div className="footer-grid">
             <div className="footer-about">
-              <Brand name={clinic.clinicName} />
-              <p>
-                {clinic.footerDescription ??
-                  "Танд болон таны гэр бүлд чанартай, сэтгэл ханамжтай шүдний тусламж үйлчилгээг үзүүлэхэд бид бэлэн байна."}
-              </p>
-            </div>
-            <div>
-              <h2>{clinic.footerHoursTitle ?? "Цагийн хуваарь"}</h2>
-              <p>
-                {clinic.hours ??
-                  "Даваа - Баасан: 09:00 - 19:00 | Бямба - Ням: 10:00 - 18:00"}
-              </p>
+              <Brand name={name} />
+              {clinic.footerDescription && <p>{clinic.footerDescription}</p>}
             </div>
             <div className="footer-contact">
-              <h2>{clinic.footerContactTitle ?? "Холбоо барих"}</h2>
-              {contactPhone && (
-                <a href={tel}>
-                  <Icon name="phone" />
-                  +976 {contactPhone}
+              <h2>{clinic.footerContactTitle || "Холбоо барих"}</h2>
+              <a href={tel}>
+                <Phone size={15} aria-hidden="true" /> +976 {phone}
+              </a>
+              {clinic.email && (
+                <a className="email" href={`mailto:${clinic.email}`}>
+                  {clinic.email}
                 </a>
-              )}
-              {contactEmail && (
-                <a className="email" href={`mailto:${contactEmail}`}>
-                  {contactEmail}
-                </a>
-              )}
-              {clinic.address !== "" && (
-                <p className="address">
-                  <Icon name="pin" />
-                  <span>
-                    {clinic.address ??
-                      "БГД, 12-р хороо, 3, 4-р хороолол, Бичлийн аркны автобусны буудал дээр, Азифармтай эмийн сангийн 3 давхарт, BB Dental Clinic"}
-                  </span>
-                </p>
               )}
             </div>
             <div>
-              <h2>{clinic.footerBookingTitle ?? "Онлайн цаг захиалга"}</h2>
-              {clinic.footerBookingLabel !== "" && (
-                <Link className="button footer-book" href="/booking">
-                  {clinic.footerBookingLabel ?? "Одоо цаг авах"}
-                </Link>
-              )}
+              <h2>{clinic.footerBookingTitle || "Онлайн цаг захиалга"}</h2>
+              <Link className="button footer-book" href="/booking">
+                {clinic.footerBookingLabel || "Цаг авах"}
+              </Link>
             </div>
           </div>
-          {(clinic.facebookUrl || clinic.instagramUrl) && (
-            <div className="footer-social-links">
-              {clinic.facebookUrl && (
-                <a href={clinic.facebookUrl} target="_blank" rel="noreferrer">
-                  Facebook ↗
-                </a>
-              )}
-              {clinic.instagramUrl && (
-                <a href={clinic.instagramUrl} target="_blank" rel="noreferrer">
-                  Instagram ↗
-                </a>
-              )}
-            </div>
-          )}
-          <div className="copyright">
-            {clinic.copyrightText ??
-              "© 2026 BB Dental Clinic. Бүх эрх хуулиар хамгаалагдсан."}
-          </div>
+          <div className="copyright">{clinic.copyrightText || `© ${new Date().getFullYear()} ${name}`}</div>
         </div>
       </footer>
+
+      {/* Always-visible thumb-zone actions on phones. */}
+      <div className="home-sticky-cta" role="group" aria-label="Шуурхай үйлдэл">
+        <Link href="/booking" className="button">
+          📅 Цаг авах
+        </Link>
+        <a href={tel} className="button button-outline">
+          📞 Залгах
+        </a>
+      </div>
     </div>
   );
 }

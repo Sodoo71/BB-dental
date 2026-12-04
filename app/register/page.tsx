@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-export const metadata: Metadata = { title: "Ажилтны бүртгэл · BB Dental" };
-import AuthForm from "../components/auth-form";
+export const metadata: Metadata = {
+  title: "Ажилтны бүртгэл · BB Dental",
+  robots: { index: false, follow: false },
+};
+import AuthPortal from "../components/auth-portal";
 export default function RegisterPage() {
-  return <AuthForm mode="register" />;
+  return <AuthPortal initialMode="register" />;
 }

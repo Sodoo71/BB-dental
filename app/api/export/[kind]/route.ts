@@ -1,3 +1,4 @@
+import { serviceLabel } from "@/lib/booking-rules";
 import { createClinicPdf } from "@/lib/pdf";
 import { pdfBranding } from "@/lib/pdf-branding";
 import ExcelJS from "exceljs";
@@ -36,7 +37,20 @@ export async function GET(
   return safe(async () => {
     const user = await requireUser();
     const { kind } = await ctx.params;
-    if (user.role === "RECEPTION")
+    // Each export belongs to a module; a switched-off module blocks it.
+    const exportModule: Record<string, string> = {
+      data: "settings",
+      tariff: "services",
+      patient: "patients",
+      document: "documents",
+      excel: "reports",
+      pdf: "reports",
+    };
+    const moduleKey = exportModule[kind];
+    if (moduleKey && !user.modules.includes(moduleKey))
+      throw new ApiError(403, "Энэ модуль таны эрхэд нээгдээгүй байна.");
+    const granted = Boolean(moduleKey && user.extraModules.includes(moduleKey));
+    if (user.role === "RECEPTION" && !granted)
       throw new ApiError(
         403,
         "Ресепшний баримт, тайлангийн хэсгийг ашиглана уу.",
@@ -53,6 +67,41 @@ export async function GET(
         new TextEncoder().encode(JSON.stringify(data, null, 2)),
         "application/json; charset=utf-8",
         `bb-dental-data-${today()}.json`,
+      );
+    }
+    if (kind === "tariff") {
+      const services = await db.service.findMany({
+        orderBy: [{ category: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+      });
+      const book = new ExcelJS.Workbook();
+      book.creator = user.name;
+      book.created = new Date();
+      const sheet = book.addWorksheet("Үнийн тариф");
+      sheet.columns = [
+        { header: "ID", key: "id", width: 38 },
+        { header: "Ангилал", key: "category", width: 22 },
+        { header: "Үйлчилгээний нэр", key: "name", width: 40 },
+        { header: "Үнэ (₮)", key: "price", width: 16 },
+        { header: "Хугацаа (мин)", key: "duration", width: 16 },
+        { header: "Идэвхтэй эсэх", key: "active", width: 14 },
+      ];
+      sheet.getRow(1).font = { bold: true };
+      services.forEach((s) => {
+        sheet.addRow({
+          id: s.id,
+          category: s.category,
+          name: s.name,
+          price: s.price,
+          duration: s.duration,
+          active: s.active ? "Тийм" : "Үгүй",
+        });
+      });
+      const buffer = await book.xlsx.writeBuffer();
+      await audit(user, "TARIFF_EXPORTED", "service", "all");
+      return download(
+        new Uint8Array(buffer),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        `bb-dental-tariff-${today()}.xlsx`,
       );
     }
     if (kind === "patient") {
@@ -95,7 +144,7 @@ export async function GET(
             ],
             patient.appointments.map((a) => [
               `${a.date}\n${a.startTime}–${a.endTime}`,
-              a.service.name,
+              serviceLabel(a.service),
               a.doctor.name,
               statusNames[a.status],
             ]),
@@ -171,7 +220,8 @@ export async function GET(
       await audit(user, "EXPORT", "document", id);
       return download(bytes, "application/pdf", "document.pdf");
     }
-    if (user.role !== "ADMIN") throw new ApiError(403, "Тайлангийн эрхгүй.");
+    if (user.role !== "ADMIN" && !granted)
+      throw new ApiError(403, "Тайлангийн эрхгүй.");
     const report = await reportData(q);
     const reportTitle =
       (await db.setting.findUnique({ where: { key: "reportTitle" } }))?.value ||
@@ -258,7 +308,7 @@ export async function GET(
           p.date,
           p.patient.name,
           p.patient.phone,
-          p.appointment?.service.name || "Шууд төлбөр",
+          (p.appointment ? serviceLabel(p.appointment.service) : "Шууд төлбөр"),
           p.appointment?.doctor.name || "—",
           p.methodName || methodNames[p.method],
           p.amount,
@@ -397,7 +447,7 @@ export async function GET(
             ],
             report.payments.map((p) => [
               p.date,
-              `${p.patient.name}\n${p.appointment?.service.name || "Шууд төлбөр"}`,
+              `${p.patient.name}\n${(p.appointment ? serviceLabel(p.appointment.service) : "Шууд төлбөр")}`,
               p.methodName || methodNames[p.method],
               money(p.amount),
             ]),

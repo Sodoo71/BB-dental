@@ -1,38 +1,50 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Phone } from "lucide-react";
 import PublicClinic from "../components/public-clinic";
 import { ClinicLogo } from "../components/clinic-branding";
 
 export const metadata: Metadata = {
-  title: "Цаг захиалга | BB Dental Clinic",
+  title: "Цаг захиалах | BB Dental Clinic",
   description:
-    "Үйлчилгээгээ хайж, эмч болон боломжтой өдөр, цагаа сонгон үзлэгийн захиалга өгөөрэй.",
+    "Эмч, өдөр, сул цагаа сонгоод нэр, утсаараа ерөнхий үзлэгийн цаг захиалаарай.",
 };
+
 export default function BookingPage() {
   return (
     <div className="public-home booking-page">
       <header className="booking-page-header">
         <Link href="/" className="booking-page-brand">
-          <ClinicLogo width={42} height={42} alt="BB Dental Clinic" />
-          <strong>BB Dental Clinic</strong>
+          <ClinicLogo width={40} height={40} alt="BB Dental Clinic" />
+          <span>
+            <strong>BB Dental Clinic</strong>
+            <small>Онлайн цаг товлолт</small>
+          </span>
         </Link>
-        <Link href="/" className="booking-back-home">
-          <ArrowLeft size={16} /> Нүүр хуудас
-        </Link>
+        <div className="booking-header-actions">
+          <a href="tel:+97695963531" className="booking-call-badge">
+            <Phone size={15} />
+            <span>9596-3531 Залгах</span>
+          </a>
+          <Link href="/" className="booking-back-home">
+            <ArrowLeft size={16} /> <span>Нүүр хуудас</span>
+          </Link>
+        </div>
       </header>
+
       <main>
         <Suspense
           fallback={
-            <div className="erp-loading">Цаг захиалга ачаалж байна…</div>
+            <div className="erp-loading">Цаг захиалгын систем ачаалж байна…</div>
           }
         >
           <PublicClinic />
         </Suspense>
       </main>
+
       <footer className="booking-page-footer">
-        BB Dental Clinic · Таны инээмсэглэлийн төлөө
+        <p>BB Dental Clinic · 3, 4-р хороолол, Бичлийн автобусны буудал дээр · Утас: 9596-3531</p>
       </footer>
     </div>
   );

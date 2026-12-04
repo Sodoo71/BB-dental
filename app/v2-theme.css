@@ -29,7 +29,6 @@ html[data-theme="dark"]
     .booking-panel,
     .public-service-card,
     .public-doctor-card,
-    .lookup-panel,
     .login-form-side,
     .registration-form,
     .reset-form,
@@ -122,8 +121,7 @@ html[data-theme="dark"]
     .hero-section,
     .public-services,
     .public-doctors,
-    .booking-section,
-    .lookup-section
+    .booking-section
   ) {
   background: #10272d;
   color: var(--ink);

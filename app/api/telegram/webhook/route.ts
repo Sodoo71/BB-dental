@@ -35,7 +35,7 @@ export async function POST(req: Request) {
         callback.from.id !== callback.message.chat.id
       )
         return json({ ok: true });
-      const [_, action, id, tag] = match;
+      const [, action, id, tag] = match;
       const chatId = String(callback.from.id);
       const changed = await db.$transaction(async (tx) => {
         const a = await tx.appointment.findUnique({

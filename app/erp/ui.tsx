@@ -1,5 +1,6 @@
 "use client";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -86,6 +87,7 @@ export type Entity = {
   patient?: Entity;
   doctor?: Entity;
   service?: Entity;
+  categoryId?: string | null;
   user?: Entity;
   appointment?: Entity;
   appointments?: Entity[];
@@ -119,6 +121,7 @@ export type Field = {
   min?: number;
   max?: number;
   hint?: string;
+  section?: string;
   minLength?: number;
   maxLength?: number;
 };
@@ -144,32 +147,137 @@ export async function api<T>(
     window.dispatchEvent(new Event("bb-roster-update"));
   return json;
 }
-/** Request identity derives loading; aborted/older responses never replace the current result. */
+
+const swrCache = new Map<string, unknown>();
+const swrListeners = new Map<string, Set<(data: unknown) => void>>();
+
+export function mutateResource<T>(
+  url: string,
+  data?: T | ((prev: T | undefined) => T | undefined),
+) {
+  if (data !== undefined) {
+    const prev = swrCache.get(url) as T | undefined;
+    const next =
+      typeof data === "function"
+        ? (data as (p: T | undefined) => T | undefined)(prev)
+        : data;
+    if (next !== undefined) {
+      swrCache.set(url, next);
+      swrListeners.get(url)?.forEach((fn) => fn(next));
+    }
+  }
+}
+
+/** Stale-While-Revalidate (SWR): retains cached data during background sync, no full-page skeleton flicker. */
 export function useResource<T>(url: string | null, refresh = 0) {
   const [attempt, setAttempt] = useState(0);
-  const key = `${url}|${refresh}|${attempt}`;
-  const [result, setResult] = useState<{
-    key: string;
-    data?: T;
-    error?: string;
-  }>({ key: "" });
+  const [data, setData] = useState<T | undefined>(() =>
+    url ? (swrCache.get(url) as T | undefined) : undefined,
+  );
+  const [error, setError] = useState<string | undefined>(undefined);
+  // Manual revalidation (mutate) flag; background fetches are tracked by key.
+  const [isMutating, setIsValidating] = useState(false);
+  const requestKey = url ? `${url}#${refresh}#${attempt}` : "";
+  const [settledKey, setSettledKey] = useState("");
+  const isValidating = isMutating || (Boolean(requestKey) && settledKey !== requestKey);
+
+  const [prevUrl, setPrevUrl] = useState(url);
+  if (url !== prevUrl) {
+    setPrevUrl(url);
+    setData(url ? (swrCache.get(url) as T | undefined) : undefined);
+    setError(undefined);
+    setIsValidating(false);
+  }
+
   useEffect(() => {
     if (!url) return;
+    const listener = (val: unknown) => setData(val as T);
+    let set = swrListeners.get(url);
+    if (!set) {
+      set = new Set();
+      swrListeners.set(url, set);
+    }
+    set.add(listener);
+    return () => {
+      set?.delete(listener);
+      if (set?.size === 0) swrListeners.delete(url);
+    };
+  }, [url]);
+
+  useEffect(() => {
+    if (!url) return; // state was already cleared during render
+    const key = `${url}#${refresh}#${attempt}`;
     const controller = new AbortController();
     api<T>(url, "GET", undefined, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setResult({ key, data });
+      .then((fresh) => {
+        if (!controller.signal.aborted) {
+          swrCache.set(url, fresh);
+          setData(fresh);
+          setError(undefined);
+          setSettledKey(key);
+        }
       })
-      .catch((error) => {
-        if (!controller.signal.aborted)
-          setResult({ key, error: error.message });
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setError(err.message);
+          setSettledKey(key);
+        }
       });
-    return () => controller.abort();
-  }, [url, key]);
+    return () => {
+      controller.abort();
+    };
+  }, [url, refresh, attempt]);
+
+  const mutate = useCallback(
+    async (
+      updater?: T | ((prev: T | undefined) => T | undefined),
+      revalidate = true,
+    ): Promise<T | undefined> => {
+      if (!url) return undefined;
+      let nextData = data;
+      if (updater !== undefined) {
+        const computed =
+          typeof updater === "function"
+            ? (updater as (p: T | undefined) => T | undefined)(data)
+            : updater;
+        if (computed !== undefined) {
+          nextData = computed;
+          swrCache.set(url, nextData);
+          setData(nextData);
+          swrListeners.get(url)?.forEach((fn) => fn(nextData));
+        }
+      }
+      if (revalidate) {
+        setIsValidating(true);
+        try {
+          const fresh = await api<T>(url, "GET");
+          swrCache.set(url, fresh);
+          setData(fresh);
+          setError(undefined);
+          swrListeners.get(url)?.forEach((fn) => fn(fresh));
+          return fresh;
+        } catch (err) {
+          setError((err as Error).message);
+          if (updater !== undefined) {
+            setData(data);
+            if (data !== undefined) swrCache.set(url, data);
+          }
+          throw err;
+        } finally {
+          setIsValidating(false);
+        }
+      }
+      return nextData;
+    },
+    [url, data],
+  );
+
   return {
-    data: result.key === key ? result.data : undefined,
-    error: result.key === key ? result.error : undefined,
-    loading: !!url && result.key !== key,
+    data,
+    error,
+    loading: !!url && data === undefined && !error,
+    isValidating,
+    mutate,
     retry: () => setAttempt((v) => v + 1),
   };
 }
@@ -476,6 +584,33 @@ export function LoadingSkeleton({
     </div>
   );
 }
+export const TREATMENT_TEMPLATES = [
+  {
+    label: "Цоорлын ломбо",
+    diagnosis: "K02.1 Тугалмайн цоорол",
+    procedure:
+      "Цоорсон хэсгийг цэвэрлэж, пааланг сийлэн бондинг түрхэж, фото ломбоор сэргээн өнгөлөв.",
+  },
+  {
+    label: "Сувгийн эмчилгээ 1-р шат",
+    diagnosis: "K04.0 Зөөлцийн үрэвсэл",
+    procedure:
+      "Зөөлцийг авч, сувгийг механик болон химийн аргаар боловсруулан ариутгаж, эмийн түрхлэг хийж түр ломбо тавив.",
+  },
+  {
+    label: "Түүш цэвэрлэгээ & Өнгөлгөө",
+    diagnosis: "K05.1 Буйлны архаг үрэвсэл",
+    procedure:
+      "Бүх шүдний хатуу болон зөөлөн өнгөр, чулууг хэт авиан аппаратаар түүж, Air-flow өнгөлөгч оогоор өнгөлөв.",
+  },
+  {
+    label: "Шүд авалт",
+    diagnosis: "K04.7 Периодонтит / Сурвалжийн хугарал",
+    procedure:
+      "Хэсгийн мэдээ алдуулалт хийж, шүдийг гэмтэл багатай аргаар авч, түүшин сэртэнг цэвэрлэн хөвөн хавчуулав.",
+  },
+];
+
 export function EntityForm({
   fields,
   initial,
@@ -571,8 +706,32 @@ export function EntityForm({
       }}
     >
       <fieldset disabled={busy || uploading} className="form-fields">
+        {fields.some((f) => f.key === "diagnosis") &&
+          fields.some((f) => f.key === "procedure") && (
+            <div className="treatment-templates-bar">
+              <span className="templates-label">Эмчилгээний бэлэн загварууд (1 товшилтоор бөглөх):</span>
+              <div className="templates-buttons">
+                {TREATMENT_TEMPLATES.map((t) => (
+                  <button
+                    type="button"
+                    key={t.label}
+                    className="template-btn"
+                    onClick={() => {
+                      setValues((curr) => ({
+                        ...curr,
+                        diagnosis: t.diagnosis,
+                        procedure: t.procedure,
+                      }));
+                    }}
+                  >
+                    + {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         <div className="form-grid">
-          {fields.map((f) => {
+          {fields.map((f, index) => {
             const Container = "div";
             const id = `${formId}-${f.key}`;
             const hintId = `${id}-hint`;
@@ -587,140 +746,148 @@ export function EntityForm({
               "aria-invalid": invalid[id] ? true : undefined,
             };
             return (
-              <Container
-                key={f.key}
-                className={
-                  f.type === "textarea" ||
-                  f.type === "patient" ||
-                  f.type === "image" ||
-                  f.type === "teeth" ||
-                  f.type === "multiselect"
-                    ? "field-wide"
-                    : ""
-                }
-              >
-                <label
-                  htmlFor={
-                    !["teeth", "multiselect", "image"].includes(f.type || "")
-                      ? id
-                      : undefined
-                  }
-                  id={`${id}-label`}
-                >
-                  {f.label}
-                  {f.required && <b aria-hidden="true"> *</b>}
-                </label>
-                {f.type === "teeth" ? (
-                  <ToothPicker
-                    value={String(values[f.key] || "")}
-                    onChange={(v) => setFieldValue(f.key, v)}
-                  />
-                ) : f.type === "multiselect" ? (
-                  <div
-                    className="doctor-checklist"
-                    role="group"
-                    aria-labelledby={`${id}-label`}
-                  >
-                    {f.options?.map((o) => (
-                      <label key={o.value}>
-                        <input
-                          type="checkbox"
-                          checked={(values[f.key] as string[]).includes(
-                            o.value,
-                          )}
-                          onChange={(e) => {
-                            const old = values[f.key] as string[];
-                            setValues({
-                              ...values,
-                              [f.key]: e.target.checked
-                                ? [...old, o.value]
-                                : old.filter((v) => v !== o.value),
-                            });
-                          }}
-                        />
-                        {o.label}
-                      </label>
-                    ))}
+              <Fragment key={f.key}>
+                {f.section && fields[index - 1]?.section !== f.section && (
+                  <div className="form-section-title field-wide">
+                    <h3>{f.section}</h3>
                   </div>
-                ) : f.type === "image" ? (
-                  <ImageUpload
-                    value={String(values[f.key] || "")}
-                    purpose={f.imagePurpose}
-                    onBusyChange={setUploading}
-                    onChange={(value) => setFieldValue(f.key, value)}
-                  />
-                ) : f.type === "patient" ? (
-                  <PatientPicker
-                    id={id}
-                    required={f.required}
-                    describedBy={control["aria-describedby"]}
-                    invalid={control["aria-invalid"]}
-                    value={String(values[f.key] || "")}
-                    onChange={(v) => setFieldValue(f.key, v)}
-                  />
-                ) : f.type === "select" ? (
-                  <select
-                    {...control}
-                    required={f.required}
-                    value={String(values[f.key])}
-                    onInput={(e) => setFieldValue(f.key, e.currentTarget.value)}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                  >
-                    <option value="">Сонгох</option>
-                    {f.options?.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : f.type === "textarea" ? (
-                  <textarea
-                    {...control}
-                    rows={3}
-                    required={f.required}
-                    maxLength={f.maxLength ?? 30000}
-                    value={String(values[f.key])}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                  />
-                ) : f.type === "checkbox" ? (
-                  <input
-                    {...control}
-                    type="checkbox"
-                    checked={Boolean(values[f.key])}
-                    onChange={(e) => setFieldValue(f.key, e.target.checked)}
-                  />
-                ) : f.type === "password" ? (
-                  <PasswordInput
-                    {...control}
-                    required={f.required}
-                    minLength={8}
-                    maxLength={72}
-                    value={String(values[f.key] ?? "")}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                    autoComplete="new-password"
-                    visibilityLabel={f.label}
-                  />
-                ) : (
-                  <input
-                    {...control}
-                    type={f.type || "text"}
-                    required={f.required}
-                    min={f.min}
-                    max={f.max}
-                    minLength={f.minLength}
-                    maxLength={f.maxLength ?? 1000}
-                    value={String(values[f.key] ?? "")}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                    autoComplete="off"
-                  />
-                )}{" "}
-                {f.hint && <small id={hintId}>{f.hint}</small>}
-                {invalid[id] && (
-                  <small id={errorId} className="field-error">
-                    {invalid[id]}
-                  </small>
                 )}
-              </Container>
+                <Container
+                  className={
+                    f.type === "textarea" ||
+                    f.type === "patient" ||
+                    f.type === "image" ||
+                    f.type === "teeth" ||
+                    f.type === "multiselect"
+                      ? "field-wide"
+                      : ""
+                  }
+                >
+                  <label
+                    htmlFor={
+                      !["teeth", "multiselect", "image"].includes(f.type || "")
+                        ? id
+                        : undefined
+                    }
+                    id={`${id}-label`}
+                  >
+                    {f.label}
+                    {f.required && <b aria-hidden="true"> *</b>}
+                  </label>
+                  {f.type === "teeth" ? (
+                    <ToothPicker
+                      value={String(values[f.key] || "")}
+                      onChange={(v) => setFieldValue(f.key, v)}
+                    />
+                  ) : f.type === "multiselect" ? (
+                    <div
+                      className="doctor-checklist"
+                      role="group"
+                      aria-labelledby={`${id}-label`}
+                    >
+                      {f.options?.map((o) => (
+                        <label key={o.value}>
+                          <input
+                            type="checkbox"
+                            checked={(values[f.key] as string[]).includes(
+                              o.value,
+                            )}
+                            onChange={(e) => {
+                              const old = values[f.key] as string[];
+                              setValues({
+                                ...values,
+                                [f.key]: e.target.checked
+                                  ? [...old, o.value]
+                                  : old.filter((v) => v !== o.value),
+                              });
+                            }}
+                          />
+                          {o.label}
+                        </label>
+                      ))}
+                    </div>
+                  ) : f.type === "image" ? (
+                    <ImageUpload
+                      value={String(values[f.key] || "")}
+                      purpose={f.imagePurpose}
+                      onBusyChange={setUploading}
+                      onChange={(value) => setFieldValue(f.key, value)}
+                    />
+                  ) : f.type === "patient" ? (
+                    <PatientPicker
+                      id={id}
+                      required={f.required}
+                      describedBy={control["aria-describedby"]}
+                      invalid={control["aria-invalid"]}
+                      value={String(values[f.key] || "")}
+                      onChange={(v) => setFieldValue(f.key, v)}
+                    />
+                  ) : f.type === "select" ? (
+                    <select
+                      {...control}
+                      required={f.required}
+                      value={String(values[f.key])}
+                      onInput={(e) =>
+                        setFieldValue(f.key, e.currentTarget.value)
+                      }
+                      onChange={(e) => setFieldValue(f.key, e.target.value)}
+                    >
+                      <option value="">Сонгох</option>
+                      {f.options?.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : f.type === "textarea" ? (
+                    <textarea
+                      {...control}
+                      rows={3}
+                      required={f.required}
+                      maxLength={f.maxLength ?? 30000}
+                      value={String(values[f.key])}
+                      onChange={(e) => setFieldValue(f.key, e.target.value)}
+                    />
+                  ) : f.type === "checkbox" ? (
+                    <input
+                      {...control}
+                      type="checkbox"
+                      checked={Boolean(values[f.key])}
+                      onChange={(e) => setFieldValue(f.key, e.target.checked)}
+                    />
+                  ) : f.type === "password" ? (
+                    <PasswordInput
+                      {...control}
+                      required={f.required}
+                      minLength={8}
+                      maxLength={72}
+                      value={String(values[f.key] ?? "")}
+                      onChange={(e) => setFieldValue(f.key, e.target.value)}
+                      autoComplete="new-password"
+                      visibilityLabel={f.label}
+                    />
+                  ) : (
+                    <input
+                      {...control}
+                      type={f.type || "text"}
+                      required={f.required}
+                      min={f.min}
+                      max={f.max}
+                      minLength={f.minLength}
+                      maxLength={f.maxLength ?? 1000}
+                      value={String(values[f.key] ?? "")}
+                      onChange={(e) => setFieldValue(f.key, e.target.value)}
+                      autoComplete="off"
+                    />
+                  )}{" "}
+                  {f.hint && <small id={hintId}>{f.hint}</small>}
+                  {invalid[id] && (
+                    <small id={errorId} className="field-error">
+                      {invalid[id]}
+                    </small>
+                  )}
+                </Container>
+              </Fragment>
             );
           })}
         </div>
@@ -748,4 +915,29 @@ export function EntityForm({
       </div>
     </form>
   );
+}
+
+/**
+ * Copies each column header onto its cells as `data-label`, so tables can be
+ * shown as labelled cards on phones (see .erp-table / .reception-table CSS).
+ */
+export function useTableLabels(
+  ref: React.RefObject<HTMLTableElement | null>,
+  headers: readonly string[],
+) {
+  useEffect(() => {
+    const table = ref.current;
+    if (!table) return;
+    const apply = () =>
+      table.querySelectorAll("tbody tr").forEach((row) =>
+        Array.from(row.children).forEach((cell, index) => {
+          if (headers[index] && !cell.hasAttribute("data-label"))
+            cell.setAttribute("data-label", headers[index]);
+        }),
+      );
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(table, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [ref, headers]);
 }

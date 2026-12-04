@@ -1,5 +1,6 @@
 "use client";
 
+import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import Image, { type ImageProps } from "next/image";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 
@@ -67,7 +68,14 @@ export function ClinicLogo({ alt, ...props }: Omit<ImageProps, "src">) {
     <Image
       {...props}
       alt={alt}
-      src={failedUrl === logoUrl ? defaultLogoUrl : logoUrl}
+      src={
+        failedUrl === logoUrl
+          ? defaultLogoUrl
+          : cloudinaryUrl(logoUrl, {
+              width: Number(props.width) * 2 || 256,
+              crop: "limit",
+            })
+      }
       unoptimized
       style={{ objectFit: "contain", ...props.style }}
       onError={() => setFailedUrl(logoUrl)}

@@ -12,200 +12,82 @@ import { ClinicLogo } from "../components/clinic-branding";
 import UserAvatar from "../components/user-avatar";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutDashboard,
-  CalendarDays,
-  Users,
-  Stethoscope,
-  CreditCard,
-  Package,
-  FileText,
-  ChartNoAxesCombined,
-  UserRoundCog,
-  Settings2,
   LogOut,
   Search,
   Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
   X,
   ChevronRight,
   Clock3,
-  ClipboardList,
-  ShieldCheck,
   ArrowUpRight,
-  BadgeDollarSign,
   Bell,
-  ListOrdered,
-  ClipboardCheck,
-  Receipt,
-  Wallet,
+  BellRing,
+  Activity,
+  UserRound,
 } from "lucide-react";
 import { roleNames, type Role } from "@/lib/domain";
+import { modeRole, type WorkspaceMode } from "@/lib/workspace-mode";
+import { navigationModel, type BadgeKey, type NavItem } from "@/lib/navigation";
+import BottomTabBar, { navHref } from "./shared/bottom-tab-bar";
+import BottomSheet from "./shared/bottom-sheet";
+import { navIcons } from "./shared/nav-icons";
+import { canVisitSectionWith } from "@/lib/modules";
+import { playIntercomChime } from "@/lib/sound";
+import type { IntercomSignal } from "../api/erp/intercom/route";
+import { CommandPalette } from "../components/command-palette";
 export type SessionUser = {
   id: string;
   name: string;
   phone: string;
+  /**
+   * Role the UI renders for. Equals the real role, except an ADMIN may switch
+   * the workspace mode to «Эмч» or «Ресепшн». Permissions never depend on it.
+   */
   role: Role;
+  /** The real role from the session (server permissions use this). */
+  actualRole?: Role;
   doctorId?: string;
   imageUrl?: string;
+  /** Effective module keys: role defaults + per-user overrides. */
+  modules: string[];
 };
+const MODE_KEY = "bb-workspace-mode";
+const modeListeners = new Set<() => void>();
+function readMode(): WorkspaceMode {
+  const v = typeof window === "undefined" ? null : window.localStorage.getItem(MODE_KEY);
+  return v === "doctor" || v === "reception" ? v : "admin";
+}
+function subscribeMode(cb: () => void) {
+  modeListeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    modeListeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+function setStoredMode(mode: WorkspaceMode) {
+  window.localStorage.setItem(MODE_KEY, mode);
+  modeListeners.forEach((cb) => cb());
+}
 const UserContext = createContext<SessionUser | null>(null);
 export function useUser() {
   const user = useContext(UserContext);
   if (!user) throw new Error("No staff session");
   return user;
 }
-const navigation = [
-  {
-    section: "ЕРӨНХИЙ",
-    items: [
-      {
-        id: "profile",
-        label: "Миний профайл",
-        icon: UserRoundCog,
-        roles: ["ADMIN", "DOCTOR"],
-      },
-      {
-        id: "dashboard",
-        label: "Хяналтын самбар",
-        icon: LayoutDashboard,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-    ],
-  },
-  {
-    section: "ЭМНЭЛЭГ",
-    items: [
-      {
-        id: "calendar",
-        label: "Календарь",
-        icon: CalendarDays,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "appointments",
-        label: "Цаг захиалга",
-        icon: Clock3,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "patients",
-        label: "Өвчтөн",
-        icon: Users,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "treatments",
-        label: "Эмчилгээ",
-        icon: Stethoscope,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "services",
-        label: "Үйлчилгээ",
-        icon: ClipboardList,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "doctors",
-        label: "Эмч нар",
-        icon: UserRoundCog,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "schedules",
-        label: "Ажлын хуваарь",
-        icon: CalendarDays,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "leaves",
-        label: "Хуваарийн хүсэлт, чөлөө",
-        icon: Clock3,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-    ],
-  },
-  {
-    section: "САНХҮҮ БА БҮРТГЭЛ",
-    items: [
-      {
-        id: "payments",
-        label: "Касс, төлбөр",
-        icon: CreditCard,
-        roles: ["ADMIN", "RECEPTION"],
-      },
-      {
-        id: "expenses",
-        label: "Зардал",
-        icon: BadgeDollarSign,
-        roles: ["ADMIN"],
-      },
-      {
-        id: "inventory",
-        label: "Бараа материал",
-        icon: Package,
-        roles: ["ADMIN", "RECEPTION"],
-      },
-      {
-        id: "documents",
-        label: "Баримт, зөвшөөрөл",
-        icon: FileText,
-        roles: ["ADMIN", "DOCTOR", "RECEPTION"],
-      },
-      {
-        id: "reports",
-        label: "Тайлан",
-        icon: ChartNoAxesCombined,
-        roles: ["ADMIN"],
-      },
-    ],
-  },
-  {
-    section: "УДИРДЛАГА",
-    items: [
-      {
-        id: "users",
-        label: "Ажилтан, эрх",
-        icon: UserRoundCog,
-        roles: ["ADMIN"],
-      },
-      { id: "settings", label: "Тохиргоо", icon: Settings2, roles: ["ADMIN"] },
-      {
-        id: "audit",
-        label: "Үйлдлийн түүх",
-        icon: ShieldCheck,
-        roles: ["ADMIN"],
-      },
-    ],
-  },
-];
-const receptionNavigation = [{ section: "ӨДӨР ТУТМЫН АЖИЛ", items: [
-  { id: "dashboard", label: "Нүүр хуудас", icon: LayoutDashboard, roles: ["RECEPTION"] },
-  { id: "patients", label: "Өвчтөн бүртгэл", icon: Users, roles: ["RECEPTION"] },
-  { id: "appointments", label: "Цаг авах", icon: CalendarDays, roles: ["RECEPTION"] },
-  { id: "visits", label: "Өнөөдрийн өвчтөнүүд", icon: ClipboardCheck, roles: ["RECEPTION"] },
-  { id: "queue", label: "Хүлээж буй өвчтөн", icon: ListOrdered, roles: ["RECEPTION"] },
-]}, { section: "ТӨЛБӨР БА МЭДЭЭЛЭЛ", items: [
-  { id: "payments", label: "Төлбөр авах", icon: CreditCard, roles: ["RECEPTION"] },
-  { id: "transactions", label: "Төлбөрийн түүх", icon: Receipt, roles: ["RECEPTION"] },
-  { id: "receivables", label: "Төлөгдөөгүй төлбөр", icon: Wallet, roles: ["RECEPTION"] },
-  { id: "notifications", label: "Мэдэгдлүүд", icon: Bell, roles: ["RECEPTION"] },
-  { id: "reports", label: "Миний тайлан", icon: ChartNoAxesCombined, roles: ["RECEPTION"] },
-]}];
-export function canVisitSection(role: Role, section: string) {
-  return (role === "RECEPTION" ? receptionNavigation : navigation)
-    .flatMap((group) => group.items)
-    .some((item) => item.id === section && item.roles.includes(role));
+
+export function canVisitSection(user: Pick<SessionUser, "modules">, section: string) {
+  return canVisitSectionWith(new Set(user.modules), section);
 }
-const mobileQuery = "(max-width: 900px)";
+
+const mobileQuery = "(max-width: 767px)";
 function subscribeMobile(callback: () => void) {
   const media = window.matchMedia(mobileQuery);
   media.addEventListener("change", callback);
   return () => media.removeEventListener("change", callback);
 }
+
 export function ErpShell({
-  user,
+  user: sessionUser,
   children,
 }: {
   user: SessionUser;
@@ -214,18 +96,130 @@ export function ErpShell({
   const pathname = usePathname();
   const router = useRouter();
   const active = pathname.split("/")[2] || "dashboard";
+  const mode = useSyncExternalStore(subscribeMode, readMode, () => "admin" as WorkspaceMode);
+  const isAdmin = sessionUser.role === "ADMIN";
+  const uiRole = modeRole(sessionUser.role, mode, Boolean(sessionUser.doctorId));
+  const user: SessionUser = { ...sessionUser, role: uiRole, actualRole: sessionUser.role };
   const doctorWorkspace = user.role === "DOCTOR";
-  const searchPatients = user.role !== "ADMIN";
-  const roleNavigation = user.role === "RECEPTION" ? receptionNavigation : navigation;
-  const activeTitle = roleNavigation
-    .flatMap((g) => g.items)
-    .find((i) => i.id === active)?.label;
+  const nav = navigationModel(user.role, new Set(user.modules), sessionUser.role);
+  const navItems = [...nav.groups.flatMap((g) => g.items), ...nav.more];
+  const activeTitle = navItems.find((i) => i.id === active)?.label ||
+    (active === "profile" ? "Миний профайл" : undefined);
+  const [metrics, setMetrics] = useState<Partial<Record<BadgeKey, number>>>({});
+  const [sheet, setSheet] = useState<string | null>(null);
+  const moreBadge = nav.more.reduce((n, i) => n + (i.badge ? metrics[i.badge] ?? 0 : 0), 0);
+  const [metricsStatus, setMetricsStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [logoutError, setLogoutError] = useState<string | null>(null);
   useEffect(() => {
     document.title = `${activeTitle || "Ажлын орчин"} · BB Dental`;
   }, [activeTitle]);
+
+  // Smart Intercom Polling & Sound Chime
+  const [intercomAlert, setIntercomAlert] = useState<IntercomSignal | null>(null);
+  const [intercomOpen, setIntercomOpen] = useState(false);
+  const lastSignalTimeRef = useRef(0);
+
+  useEffect(() => {
+    lastSignalTimeRef.current = Date.now();
+    let aborted = false;
+
+    async function checkIntercom() {
+      try {
+        const res = await fetch("/api/erp/intercom", { cache: "no-store" });
+        if (!res.ok || aborted) return;
+        const json = (await res.json()) as { signals: IntercomSignal[] };
+        const fresh = (json.signals || []).filter(
+          (s) => s.timestamp > lastSignalTimeRef.current,
+        );
+
+        if (fresh.length > 0) {
+          const latest = fresh[0];
+          lastSignalTimeRef.current = latest.timestamp;
+          setIntercomAlert(latest);
+          playIntercomChime(latest.type === "PATIENT_ARRIVED" ? "arrival" : "call");
+          window.dispatchEvent(
+            new CustomEvent("bb-intercom-event", { detail: latest }),
+          );
+        }
+      } catch {
+        // Silent background polling
+      }
+    }
+
+    const timer = window.setInterval(checkIntercom, 8000);
+    return () => {
+      aborted = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const [open, setOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  const [search, setSearch] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // Navigation badges: one endpoint per workspace, refreshed every 60 s and
+  // whenever the tab becomes visible again.
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    let disposed = false;
+    const refreshMetrics = async () => {
+      if (document.visibilityState === "hidden") return;
+      controller?.abort();
+      const current = new AbortController();
+      controller = current;
+      try {
+        const response = await fetch(`/api/erp/nav-metrics?mode=${mode}`, {
+          cache: "no-store",
+          signal: current.signal,
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const payload = (await response.json()) as { metrics?: Partial<Record<BadgeKey, number>> };
+        if (disposed || current.signal.aborted) return;
+        setMetrics(payload.metrics ?? {});
+        setMetricsStatus("ready");
+      } catch {
+        if (disposed || current.signal.aborted) return;
+        setMetricsStatus("error");
+      }
+    };
+    void refreshMetrics();
+    const timer = window.setInterval(() => void refreshMetrics(), 60_000);
+    document.addEventListener("visibilitychange", refreshMetrics);
+    window.addEventListener("focus", refreshMetrics);
+    return () => {
+      disposed = true;
+      controller?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshMetrics);
+      window.removeEventListener("focus", refreshMetrics);
+    };
+  }, [mode, user.role]);
+
+  const handleLogout = async () => {
+    setLogoutError(null);
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) {
+        throw new Error(`Гарах хүсэлтэд HTTP ${response.status} алдаа гарлаа.`);
+      }
+      router.push("/login");
+      router.refresh();
+    } catch (error) {
+      console.error("Системээс гарахад алдаа гарлаа.", error);
+      setLogoutError("Гарахад алдаа гарлаа. Дахин оролдоно уу.");
+    }
+  };
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, []);
   const mobile = useSyncExternalStore(
     subscribeMobile,
     () => window.matchMedia(mobileQuery).matches,
@@ -237,7 +231,6 @@ export function ErpShell({
   useEffect(() => {
     if (!drawerOpen) return;
     const sidebar = sidebarRef.current;
-    const previous = document.activeElement as HTMLElement | null;
     const focusable = () =>
       Array.from(
         sidebar?.querySelectorAll<HTMLElement>(
@@ -277,16 +270,20 @@ export function ErpShell({
       }
     };
     document.addEventListener("keydown", onKey);
+    const opener = menuRef.current;
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previousOverflow;
       if (theme) theme.inert = previousInert || false;
-      if (previous?.isConnected) previous.focus();
+      // Return keyboard focus to the menu button that opened the drawer.
+      opener?.focus({ preventScroll: true });
     };
   }, [drawerOpen]);
   return (
     <UserContext.Provider value={user}>
-      <div className={`erp-shell${doctorWorkspace ? " erp-shell-doctor" : ""}${collapsed ? " sidebar-collapsed" : ""}`}>
+      <div
+        className={`erp-shell role-${user.role.toLowerCase()}${doctorWorkspace ? " erp-shell-doctor" : ""}`}
+      >
         <a href="#erp-main-content" className="skip-link" inert={drawerOpen}>
           Үндсэн агуулга руу очих
         </a>
@@ -300,7 +297,7 @@ export function ErpShell({
         )}
         <aside
           ref={sidebarRef}
-          className={`erp-sidebar ${drawerOpen ? "open" : ""}`}
+          className={`erp-sidebar w-72 shrink-0 ${drawerOpen ? "open" : ""}`}
           inert={mobile && !drawerOpen}
           role={drawerOpen ? "dialog" : undefined}
           aria-modal={drawerOpen || undefined}
@@ -318,72 +315,181 @@ export function ErpShell({
             </button>
           )}
           <Link href="/erp" className="erp-brand">
-            <ClinicLogo alt="" width={39} height={39} />
-            <span>
-              BB Dental<small>CLINIC WORKSPACE</small>
+            <ClinicLogo alt="" width={42} height={42} />
+            <span className="erp-brand-copy">
+              BB Dental
+              <small>ШҮДНИЙ ЭМНЭЛГИЙН ERP</small>
             </span>
           </Link>
+          <div className="sidebar-workspace">
+            <div className="sidebar-role-card">
+              <span className="sidebar-role-icon"><Activity size={17} /></span>
+              <span className="sidebar-role-copy">
+                <span>Идэвхтэй эрх</span>
+                <strong>{roleNames[user.role]}</strong>
+              </span>
+              <span className="sidebar-role-code">{user.role}</span>
+            </div>
+            {isAdmin && (
+              <div className="sidebar-mode-switch" role="radiogroup" aria-label="Ажлын горим">
+                {(
+                  [
+                    ["admin", "Админ"],
+                    ["doctor", "Эмч"],
+                    ["reception", "Ресепшн"],
+                  ] as const
+                ).map(([value, label]) => {
+                  const disabled = value === "doctor" && !sessionUser.doctorId;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={mode === value}
+                      disabled={disabled}
+                      title={
+                        disabled
+                          ? "Профайл дээрээ «Эмчээр бас ажилладаг»-ийг идэвхжүүлнэ үү."
+                          : `${label} горим (зөвхөн харагдац; эрх өөрчлөгдөхгүй)`
+                      }
+                      className={mode === value ? "is-active" : ""}
+                      onClick={() => {
+                        setStoredMode(value);
+                        router.push("/erp");
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <button
+              type="button"
+              className="sidebar-search"
+              aria-label="Хайлт нээх, Command K"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={17} />
+              <span>Өвчтөн, цэс хайх</span>
+              <kbd>⌘K</kbd>
+            </button>
+            <button
+              type="button"
+              className={`sidebar-intercom${intercomAlert ? " has-alert" : ""}`}
+              aria-expanded={intercomOpen}
+              aria-controls="sidebar-intercom-panel"
+              onClick={() => setIntercomOpen((value) => !value)}
+            >
+              <span className="sidebar-intercom-icon">
+                {intercomAlert ? <BellRing size={17} /> : <Activity size={17} />}
+              </span>
+              <span className="sidebar-intercom-copy">
+                <strong>Smart Intercom</strong>
+                <small>{intercomAlert ? "Шинэ дохио ирлээ" : "Шуурхай холбоо"}</small>
+              </span>
+              {intercomAlert && <span className="sidebar-intercom-indicator" />}
+            </button>
+            {intercomOpen && (
+              <div className="sidebar-intercom-panel" id="sidebar-intercom-panel" role="status">
+                <strong>{intercomAlert ? "Шинэ дохио" : "Холбооны төлөв"}</strong>
+                <span>
+                  {intercomAlert?.message || "Одоогоор шинэ дохио алга."}
+                </span>
+                {intercomAlert && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIntercomAlert(null);
+                      setIntercomOpen(false);
+                    }}
+                  >
+                    Ойлголоо
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
           <nav id="erp-navigation" aria-label="Ажлын цэс">
-            {roleNavigation.map((group) => {
-              const items = group.items.filter((i) =>
-                i.roles.includes(user.role),
-              );
-              return (
-                items.length > 0 && (
-                  <div className="nav-group" key={group.section}>
-                    <p>{group.section}</p>
-                    {items.map((i) => (
-                      <Link
-                        key={i.id}
-                        href={i.id === "dashboard" ? "/erp" : `/erp/${i.id}`}
-                        aria-label={i.label}
-                        title={collapsed ? i.label : undefined}
-                        aria-current={active === i.id ? "page" : undefined}
-                        className={active === i.id ? "active" : ""}
-                        onClick={() => setOpen(false)}
-                      >
-                        <i.icon size={19} />
+            {nav.groups.map((group) => (
+              <div className="nav-group" key={group.title}>
+                <span className="nav-section">{group.title}</span>
+                {group.items.map((i) => {
+                  const Icon = navIcons[i.icon];
+                  const count = i.badge ? metrics[i.badge] ?? 0 : 0;
+                  return (
+                    <Link
+                      key={i.id}
+                      href={navHref(i.id)}
+                      aria-label={count ? `${i.label} · ${count} анхаарах` : i.label}
+                      title={i.label}
+                      aria-current={active === i.id ? "page" : undefined}
+                      className={active === i.id ? "active" : ""}
+                      onClick={() => setOpen(false)}
+                    >
+                      <Icon size={19} />
+                      <span className="nav-item-copy">
                         <span className="nav-label">{i.label}</span>
-                        {active === i.id && <span className="nav-active-dot" />}
-                      </Link>
-                    ))}
-                  </div>
-                )
-              );
-            })}
+                      </span>
+                      {count > 0 && (
+                        <span className="sidebar-badge badge-attention tabular-nums">{count}</span>
+                      )}
+                      {active === i.id && <span className="nav-active-dot" />}
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
           <div className="sidebar-bottom">
-            <div className="sidebar-user">
-              <span className="user-avatar">
-                <UserAvatar imageUrl={user.imageUrl} name={user.name} />
+            <div className="sidebar-status" aria-live="polite">
+              <span className="sidebar-status-line">
+                <span className={`sidebar-status-dot status-${metricsStatus}`} />
+                <span>
+                  {metricsStatus === "ready"
+                    ? "Системийн холболт хэвийн"
+                    : metricsStatus === "error"
+                      ? "Мэдээлэл шинэчлэгдсэнгүй"
+                      : "Систем шалгаж байна"}
+                </span>
               </span>
-              <span>
-                <strong>{user.name}</strong>
-                <small>{roleNames[user.role]}</small>
+              <span className="sidebar-shift">
+                <Clock3 size={14} />
+                {user.role === "DOCTOR"
+                  ? "Эмчийн ажлын орчин"
+                  : user.role === "RECEPTION"
+                    ? "Ресепшний ээлж"
+                    : "Удирдлагын ээлж"}
               </span>
             </div>
-            <Link href="/" target="_blank">
-              Эмнэлгийн вебсайт <ArrowUpRight size={16} />
+            <div className="sidebar-user-card">
+              <Link href="/erp/profile" className="sidebar-user-link" aria-label="Миний профайл">
+                <span className="user-avatar">
+                  <UserAvatar imageUrl={user.imageUrl} name={user.name} />
+                </span>
+                <span className="sidebar-user-copy">
+                  <strong>{user.name}</strong>
+                  <small>{roleNames[user.role]}</small>
+                </span>
+              </Link>
+              <button
+                type="button"
+                className="sidebar-logout"
+                aria-label="Системээс гарах"
+                title="Системээс гарах"
+                onClick={handleLogout}
+              >
+                <LogOut size={17} />
+              </button>
+            </div>
+            {logoutError && <span className="sidebar-logout-error" role="alert">{logoutError}</span>}
+            <Link href="/" target="_blank" className="sidebar-site-link">
+              Эмнэлгийн вебсайт <ArrowUpRight size={15} />
             </Link>
           </div>
         </aside>
         <div className="erp-main" inert={drawerOpen}>
           <header className="erp-topbar">
-            <button
-              className="erp-collapse-menu"
-              type="button"
-              aria-label={collapsed ? "Цэс дэлгэх" : "Цэс хураах"}
-              aria-expanded={!collapsed}
-              aria-controls="erp-navigation"
-              onClick={() => setCollapsed((value) => !value)}
-            >
-              {collapsed ? (
-                <PanelLeftOpen size={19} />
-              ) : (
-                <PanelLeftClose size={19} />
-              )}
-              {doctorWorkspace && <span className="doctor-action-label">{collapsed ? "Цэс дэлгэх" : "Цэс хураах"}</span>}
-            </button>
             <button
               className="erp-mobile-menu"
               ref={menuRef}
@@ -397,30 +503,32 @@ export function ErpShell({
             </button>
             <div className="erp-breadcrumb">
               Ажлын орчин <ChevronRight size={14} />
-              <span>
-                {
-                  roleNavigation
-                    .flatMap((g) => g.items)
-                    .find((i) => i.id === active)?.label
-                }
-              </span>
+              <span>{activeTitle}</span>
             </div>
-            <form
+            <div
               className="erp-global-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                router.push(`/erp/${searchPatients ? "patients" : "services"}?q=${encodeURIComponent(search)}`);
+              role="button"
+              tabIndex={0}
+              onClick={() => setPaletteOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setPaletteOpen(true);
+                }
               }}
+              style={{ cursor: "pointer" }}
             >
               <Search size={18} />
               <input
-                aria-label={searchPatients ? "Өвчтөн хайх" : "Үйлчилгээ хайх"}
-                placeholder={searchPatients ? "Өвчтөн хайх…" : "Үйлчилгээ хайх…"}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Өвчтөн хайх (Cmd+K)"
+                placeholder="Өвчтөн хайх (Cmd+K)..."
+                readOnly
+                value=""
+                onClick={() => setPaletteOpen(true)}
+                style={{ cursor: "pointer" }}
               />
-              <kbd>↵</kbd>
-            </form>
+              <kbd>⌘K</kbd>
+            </div>
             <div className="erp-user">
               {user.role !== "RECEPTION" ? (
                 <Link
@@ -446,22 +554,200 @@ export function ErpShell({
               <button
                 aria-label="Гарах"
                 title="Гарах"
-                onClick={async () => {
-                  await fetch("/api/auth/logout", { method: "POST" });
-                  router.push("/login");
-                  router.refresh();
-                }}
+                onClick={handleLogout}
               >
                 <LogOut size={18} />
                 {doctorWorkspace && <span className="doctor-action-label">Гарах</span>}
               </button>
             </div>
           </header>
+          {intercomAlert && (
+            <div className={`erp-intercom-banner type-${intercomAlert.type.toLowerCase()}`} role="alert">
+              <span className="intercom-badge">
+                <Bell size={15} /> ДОХИО
+              </span>
+              <span className="intercom-msg">{intercomAlert.message}</span>
+              <button
+                type="button"
+                className="intercom-close-btn"
+                onClick={() => setIntercomAlert(null)}
+                aria-label="Хаах"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          )}
           <main id="erp-main-content" className="erp-content" tabIndex={-1}>
             {children}
           </main>
         </div>
       </div>
+      <BottomTabBar
+        tabs={nav.tabs}
+        active={active}
+        metrics={metrics}
+        moreBadge={moreBadge}
+        onSheet={setSheet}
+        onMore={() => setSheet("more")}
+      />
+      {nav.tabs.map((tab) =>
+        tab.kind === "sheet" ? (
+          <BottomSheet key={tab.id} open={sheet === tab.id} title={tab.label} onClose={() => setSheet(null)}>
+            <SheetLinks items={tab.items} active={active} metrics={metrics} onNavigate={() => setSheet(null)} />
+          </BottomSheet>
+        ) : null,
+      )}
+      <BottomSheet open={sheet === "more"} title="Бусад" onClose={() => setSheet(null)}>
+        {isAdmin && (
+          <>
+            <p className="sheet-section-title">Ажлын горим</p>
+            <div className="sheet-segmented" role="radiogroup" aria-label="Ажлын горим">
+              {(
+                [
+                  ["admin", "Админ"],
+                  ["doctor", "Эмч"],
+                  ["reception", "Ресепшн"],
+                ] as const
+              )
+                .filter(([value]) => value !== "doctor" || sessionUser.doctorId)
+                .map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    onClick={() => {
+                      setStoredMode(value);
+                      setSheet(null);
+                      router.push("/erp");
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+            </div>
+          </>
+        )}
+        {nav.more.length > 0 && (
+          <>
+            <p className="sheet-section-title">Цэс</p>
+            <SheetLinks items={nav.more} active={active} metrics={metrics} onNavigate={() => setSheet(null)} />
+          </>
+        )}
+        <p className="sheet-section-title">Миний</p>
+        <ul className="sheet-menu">
+          <li>
+            <Link href="/erp/profile" onClick={() => setSheet(null)} aria-current={active === "profile" ? "page" : undefined}>
+              <UserRound size={20} aria-hidden="true" /> Миний профайл
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={() => { setSheet(null); setPaletteOpen(true); }}>
+              <Search size={20} aria-hidden="true" /> Өвчтөн хайх
+            </button>
+          </li>
+        </ul>
+        <p className="sheet-section-title">Өнгөний горим</p>
+        <ThemeChoice />
+        <ul className="sheet-menu sheet-menu-end">
+          <li>
+            <Link href="/" target="_blank" onClick={() => setSheet(null)}>
+              <ArrowUpRight size={20} aria-hidden="true" /> Эмнэлгийн вебсайт
+            </Link>
+          </li>
+          <li>
+            <button type="button" onClick={handleLogout}>
+              <LogOut size={20} aria-hidden="true" /> Системээс гарах
+            </button>
+          </li>
+        </ul>
+        {logoutError && <p role="alert" className="erp-alert">{logoutError}</p>}
+      </BottomSheet>
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        role={user.role}
+      />
     </UserContext.Provider>
+  );
+}
+
+function SheetLinks({
+  items,
+  active,
+  metrics,
+  onNavigate,
+}: {
+  items: NavItem[];
+  active: string;
+  metrics: Partial<Record<BadgeKey, number>>;
+  onNavigate: () => void;
+}) {
+  return (
+    <ul className="sheet-menu">
+      {items.map((i) => {
+        const Icon = navIcons[i.icon];
+        const count = i.badge ? metrics[i.badge] ?? 0 : 0;
+        return (
+          <li key={i.id}>
+            <Link href={navHref(i.id)} onClick={onNavigate} aria-current={active === i.id ? "page" : undefined}>
+              <Icon size={20} aria-hidden="true" />
+              {i.label}
+              {count > 0 && <span className="sheet-badge">{count}</span>}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Theme picker for the «Бусад» sheet (same storage as the floating toggle). */
+function ThemeChoice() {
+  const subscribe = (cb: () => void) => {
+    window.addEventListener("bb-theme", cb);
+    window.addEventListener("storage", cb);
+    return () => {
+      window.removeEventListener("bb-theme", cb);
+      window.removeEventListener("storage", cb);
+    };
+  };
+  const theme = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        return localStorage.getItem("bb-theme") || "system";
+      } catch {
+        return "system";
+      }
+    },
+    () => "system",
+  );
+  return (
+    <div className="sheet-segmented" role="radiogroup" aria-label="Өнгөний горим">
+      {(
+        [
+          ["light", "Гэрэлтэй"],
+          ["dark", "Бараан"],
+          ["system", "Төхөөрөмж"],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={theme === value}
+          onClick={() => {
+            try {
+              if (value === "system") localStorage.removeItem("bb-theme");
+              else localStorage.setItem("bb-theme", value);
+            } catch {}
+            window.dispatchEvent(new Event("bb-theme"));
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

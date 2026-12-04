@@ -92,14 +92,16 @@ export async function reportData(params: URLSearchParams) {
     ]),
   );
   const byDoctor = Object.values(
-    appointments.reduce(
-      (acc, a) => {
-        acc[a.doctor.id] ??= { name: a.doctor.name, count: 0 };
-        acc[a.doctor.id].count++;
-        return acc;
-      },
-      {} as Record<string, { name: string; count: number }>,
-    ),
+    appointments
+      .filter((a) => a.status !== "CANCELLED" && a.status !== "NO_SHOW")
+      .reduce(
+        (acc, a) => {
+          acc[a.doctor.id] ??= { name: a.doctor.name, count: 0 };
+          acc[a.doctor.id].count++;
+          return acc;
+        },
+        {} as Record<string, { name: string; count: number }>,
+      ),
   );
   const byService = services.map((service) => ({
     ...service,
@@ -115,6 +117,31 @@ export async function reportData(params: URLSearchParams) {
       .filter((p) => p.appointment?.serviceId === service.id)
       .reduce((sum, p) => sum + p.amount, 0),
   }));
+  const cashSessions = await db.cashSession.findMany({
+    orderBy: { openedAt: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      receptionistId: true,
+      openingCash: true,
+      actualCash: true,
+      expectedCash: true,
+      discrepancy: true,
+      explanation: true,
+      openedAt: true,
+      closedAt: true,
+    },
+  });
+  const receptionists = await db.user.findMany({
+    where: { id: { in: cashSessions.map((s) => s.receptionistId) } },
+    select: { id: true, name: true },
+  });
+  const sessionList = cashSessions.map((s) => ({
+    ...s,
+    receptionistName:
+      receptionists.find((u) => u.id === s.receptionistId)?.name || "Ресепшн",
+  }));
+
   return {
     byService,
     serviceName: serviceId ? services[0]?.name : undefined,
@@ -133,5 +160,6 @@ export async function reportData(params: URLSearchParams) {
     ),
     payments,
     expenses,
+    cashSessions: sessionList,
   };
 }
