@@ -88,6 +88,7 @@ export async function GET(req: Request, ctx: Ctx) {
             category: true,
             description: true,
             price: true,
+            categoryId: true,
             doctorIds: true,
           },
           orderBy: [
@@ -96,6 +97,11 @@ export async function GET(req: Request, ctx: Ctx) {
             { name: "asc" },
             { id: "asc" },
           ],
+        }),
+        categories: await db.serviceCategory.findMany({
+          where: { active: true },
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          select: { id: true, name: true, description: true, icon: true, imageUrl: true, sortOrder: true, active: true },
         }),
         doctors: await db.doctor.findMany({
           where: { active: true },

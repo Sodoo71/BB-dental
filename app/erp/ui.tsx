@@ -87,6 +87,7 @@ export type Entity = {
   patient?: Entity;
   doctor?: Entity;
   service?: Entity;
+  categoryId?: string | null;
   user?: Entity;
   appointment?: Entity;
   appointments?: Entity[];

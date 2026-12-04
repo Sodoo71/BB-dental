@@ -1,3 +1,4 @@
+import { isCloudinaryImage } from "./cloudinary";
 import { validDuration } from "./tariff-import";
 import { z } from "zod";
 import {
@@ -27,6 +28,17 @@ export const serviceSchema = z.object({
     .number()
     .int()
     .refine(validDuration, "Хугацаа 5–480 минут, 5-д хуваагддаг байна."),
+  active: z.boolean().default(true),
+});
+export const serviceCategorySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().max(300).default(""),
+  icon: z.string().trim().max(8).default(""),
+  imageUrl: z
+    .string()
+    .refine((v) => !v || isCloudinaryImage(v), "Зургийг Cloudinary upload-аар оруулна уу.")
+    .default(""),
+  sortOrder: z.coerce.number().int().min(0).max(10000).default(0),
   active: z.boolean().default(true),
 });
 export const serviceBulkSchema = z.object({

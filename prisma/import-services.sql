@@ -1,10 +1,36 @@
--- PostgreSQL / Supabase. Run against the BB Dental database after the Service schema is installed.
--- BB_Dental_Une_jagsaalt.xlsx: 79 fixed-price services. DE-33 is stored in the denture service descriptions.
--- Source codes identify stable UUIDs; existing rows also match by category and name.
+-- BB Dental — үйлчилгээ ба ангиллын импорт (вебэд зориулсан)
+-- Эх сурвалж: BB_Dental_Une_jagsaalt.xlsx — 79 үнэтэй үйлчилгээ, 7 ангилал.
+-- DE-33 «Яаралтай гаргах» нь тусдаа үнэгүй тул шүдэлбэрийн үйлчилгээ бүрийн тайлбарт орсон.
+--
+-- Аюулгүй, дахин ажиллуулж болно (idempotent), нэг transaction:
+--   * ServiceCategory: нэрээр нь олно, байхгүй бол үүсгэнэ. Тайлбар/icon хоосон үед л бөглөнө,
+--     admin CMS-ээс зассан утгыг дарж бичихгүй.
+--   * Service: тогтмол UUID (кодоос) эсвэл ангилал+нэрээр олно. Үнэ, ангилал, categoryId, дарааллыг шинэчилнэ.
+--     duration, durationConfigured, imageUrl, doctorIds, active-д хүрэхгүй (admin-ий тохиргоо хадгалагдана).
+--   * Шинэ үйлчилгээ идэвхтэй, duration=30, durationConfigured=false («Хугацаа тохируулаагүй») байна.
+-- Ажиллуулах: npm run db:import-services
 BEGIN;
 
 SELECT pg_advisory_xact_lock(hashtext('bb-service-price-import'));
 
+-- 1) Ангилал (нүүр хуудасны карт)
+WITH cat_source ("name", "icon", "description", "sortOrder") AS (
+  VALUES
+  ('ХҮҮХЭД (0–12 НАС)', '🧒', '0–12 насны хүүхдийн цоорол, сувгийн эмчилгээ, сүүн шүд авалт, урьдчилан сэргийлэлт.', 0),
+  ('ЭМЧИЛГЭЭ (НАСАНД ХҮРЭГЧИД)', '🦷', 'Цоорол, ломбо, сувгийн эмчилгээ, шүдний чулуу авах зэрэг өдөр тутмын эмчилгээ.', 1),
+  ('ШҮДНИЙ ГОО ЗАСАЛ', '✨', 'Шүд цайруулах, нүүрэвч, паалан нөхөлт зэрэг инээмсэглэлийн гоо засал.', 2),
+  ('МЭС ЗАСАЛ', '🩺', 'Имплант суулгац, буйлны мэс засал, сурвалжийн орой тайралт.', 3),
+  ('ШҮД АВАЛТ (НАСАНД ХҮРЭГЧИД)', '🪥', 'Энгийн болон хүндрэлтэй шүд, агт араа авах.', 4),
+  ('СОГОГ ЗАСАЛ', '👑', 'Металл, шаазан, циркон бүрээс (Hollywood Smile).', 5),
+  ('Авагддаг хиймэл шүдэлбэр', '😁', 'Хатуу болон уян хуванцар авагддаг шүдэлбэр, засвар.', 6)
+)
+INSERT INTO "ServiceCategory" ("id", "name", "icon", "description", "sortOrder", "active")
+SELECT gen_random_uuid()::text, "name", "icon", "description", "sortOrder", true FROM cat_source
+ON CONFLICT ("name") DO UPDATE
+SET "icon" = CASE WHEN "ServiceCategory"."icon" = '' THEN EXCLUDED."icon" ELSE "ServiceCategory"."icon" END,
+    "description" = CASE WHEN "ServiceCategory"."description" = '' THEN EXCLUDED."description" ELSE "ServiceCategory"."description" END;
+
+-- 2) Үйлчилгээ
 WITH source ("id", "name", "category", "description", "price", "sortOrder") AS (
   VALUES
   ('1456185e-0831-58db-b863-fa4b479a080d', 'Цоорол буюу эмчилгээгүй шууд ломбо — Өнгөц цоорол', 'ХҮҮХЭД (0–12 НАС)', '', 25000, 1), -- CH-01
@@ -87,35 +113,47 @@ WITH source ("id", "name", "category", "description", "price", "sortOrder") AS (
   ('3adf68e0-9b7c-5951-b461-3aac5e54bb19', 'Хатуу, уян хуванцар — Шүд наах', 'Авагддаг хиймэл шүдэлбэр', 'Яаралтай гаргах: 1 хоногт +50% · 3 хоногт +20% нэмэгдэлтэй', 35000, 78), -- DE-31
   ('67bb8752-e103-52a4-9849-8015577d99ab', 'Хатуу, уян хуванцар — Шүд нэмэх', 'Авагддаг хиймэл шүдэлбэр', 'Яаралтай гаргах: 1 хоногт +50% · 3 хоногт +20% нэмэгдэлтэй', 45000, 79) -- DE-32
 ),
+src AS (
+  SELECT source.*, c."id" AS "categoryId"
+  FROM source JOIN "ServiceCategory" c ON c."name" = source."category"
+),
 matches AS (
   SELECT service."id" AS "serviceId", matched."id" AS "sourceId"
   FROM "Service" AS service
   CROSS JOIN LATERAL (
-    SELECT source."id"
-    FROM source
-    WHERE service."id" = source."id"
-       OR (
-         lower(btrim(service."category")) = lower(btrim(source."category"))
-         AND lower(btrim(service."name")) = lower(btrim(source."name"))
-       )
-    ORDER BY (service."id" = source."id") DESC
+    SELECT src."id" FROM src
+    WHERE service."id" = src."id"
+       OR (lower(btrim(service."category")) = lower(btrim(src."category"))
+           AND lower(btrim(service."name")) = lower(btrim(src."name")))
+    ORDER BY (service."id" = src."id") DESC
     LIMIT 1
   ) AS matched
 ),
 updated AS (
   UPDATE "Service" AS service
-  SET "price" = source."price",
+  SET "price" = src."price",
+      "category" = src."category",
+      "categoryId" = src."categoryId",
+      "sortOrder" = src."sortOrder",
       "description" = CASE
-        WHEN source."description" = '' OR strpos(service."description", source."description") > 0
+        WHEN src."description" = '' OR strpos(service."description", src."description") > 0
           THEN service."description"
-        ELSE concat_ws(E'\n', nullif(service."description", ''), source."description")
+        ELSE concat_ws(E'\n', nullif(service."description", ''), src."description")
       END
-  FROM matches JOIN source ON source."id" = matches."sourceId"
+  FROM matches JOIN src ON src."id" = matches."sourceId"
   WHERE service."id" = matches."serviceId"
+  RETURNING service."id"
 )
-INSERT INTO "Service" ("id", "name", "category", "description", "price", "sortOrder")
-SELECT source."id", source."name", source."category", source."description", source."price", source."sortOrder"
-FROM source
-WHERE NOT EXISTS (SELECT 1 FROM matches WHERE matches."sourceId" = source."id");
+INSERT INTO "Service" ("id", "name", "category", "categoryId", "description", "price", "sortOrder",
+                       "duration", "durationConfigured", "active")
+SELECT src."id", src."name", src."category", src."categoryId", src."description", src."price", src."sortOrder",
+       30, false, true
+FROM src
+WHERE NOT EXISTS (SELECT 1 FROM matches WHERE matches."sourceId" = src."id");
 
 COMMIT;
+
+-- Шалгах (заавал биш):
+-- SELECT c."sortOrder", c."icon", c."name", count(s.*) AS services, min(s."price") AS from_price
+-- FROM "ServiceCategory" c LEFT JOIN "Service" s ON s."categoryId" = c."id" AND s."active"
+-- GROUP BY c."id" ORDER BY c."sortOrder";

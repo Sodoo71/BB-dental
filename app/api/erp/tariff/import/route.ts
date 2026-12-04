@@ -8,6 +8,7 @@ import {
   parseTariffRows,
 } from "@/lib/tariff-import";
 import ExcelJS from "exceljs";
+import { categoryIdFor } from "@/lib/service-category-sync";
 
 function cellValue(value: ExcelJS.CellValue): unknown {
   if (value && typeof value === "object") {
@@ -76,6 +77,7 @@ export async function POST(req: Request) {
               data: {
                 name: item.name,
                 category: item.category || existing.category,
+                categoryId: await categoryIdFor(tx, item.category || existing.category),
                 price: item.price,
                 active: item.active,
                 ...(item.duration !== undefined
@@ -88,6 +90,7 @@ export async function POST(req: Request) {
               data: {
                 name: item.name,
                 category: item.category || "Бусад үйлчилгээ",
+                categoryId: await categoryIdFor(tx, item.category || "Бусад үйлчилгээ"),
                 price: item.price,
                 active: item.active,
                 duration: item.duration ?? 30,

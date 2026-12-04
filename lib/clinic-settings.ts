@@ -26,6 +26,8 @@ export const publicSettingKeys = [
   "heroImageUrl",
   "featuredServiceIds",
   "doctorDashboardImageUrl",
+  // «Яагаад бид»: up to 4 short points, one per line (hidden when empty).
+  "whyUs",
 ] as const;
 export const editableSettingKeys = [
   ...publicSettingKeys,
@@ -62,6 +64,12 @@ export function settingValue(key: string, value: string) {
     !isCloudinaryImage(result)
   )
     throw new ApiError(400, "Нүүр зургийг Cloudinary upload-аар оруулна уу.");
+  if (key === "whyUs") {
+    const lines = result.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.length > 4 || lines.some((l) => l.length > 120))
+      throw new ApiError(400, "«Яагаад бид»: 4 хүртэл мөр, мөр бүр 120 тэмдэгтээс ихгүй.");
+    result = lines.join("\n");
+  }
   if (key === "heroTitle" && result.length > 160)
     throw new ApiError(400, "Гарчиг 160 тэмдэгтээс ихгүй.");
   if (key === "heroSubtitle" && result.length > 600)

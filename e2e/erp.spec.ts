@@ -614,23 +614,22 @@ test("admin dashboard, patient card and responsive public UI", async ({
     path: "test-results/admin-mobile.png",
     fullPage: true,
   });
+  // Home: categories at a glance; a category sheet lists its services.
   await page.goto("/");
+  await expect(page.locator(".bloom-hero-copy h1")).toBeVisible();
+  await page.locator(".home-category").filter({ hasText: "Ерөнхий үзлэг" }).click();
   await expect(
-    page.getByRole("heading", { name: /Эрүүл инээмсэглэл/ }),
+    page.getByRole("dialog", { name: "Ерөнхий үзлэг" }).getByText(`QA Үзлэг ${phoneBase}`, { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText(`QA Үзлэг ${phoneBase}`, { exact: true }).first(),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Хаах", exact: true }).click();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  const serviceBox = await page
-    .locator(".service-browser-item")
-    .first()
-    .boundingBox();
-  expect(serviceBox!.height).toBeLessThan(180);
+  const categoryBox = await page.locator(".home-category").first().boundingBox();
+  expect(categoryBox!.width).toBeLessThan(200);
+  await expect(page.locator(".home-sticky-cta")).toBeVisible();
   await page.screenshot({
     path: "test-results/home-mobile.png",
     fullPage: true,
@@ -939,12 +938,11 @@ test("admin uploads service images and a PDF logo from the UI", async ({
   await page.goto("/");
   for (const logo of await page.locator(".brand-logo, .hero-logo").all())
     await expect(logo).toHaveAttribute("src", savedLogo);
-  await expect(
-    page
-      .locator(".service-browser-item")
-      .filter({ hasText: `QA Үзлэг ${phoneBase}` })
-      .getByRole("img"),
-  ).toBeVisible();
+  // Service images are stored (Cloudinary) and served in the public catalog.
+  const catalog = await (await page.request.get("/api/public/catalog")).json();
+  expect(
+    catalog.services.find((s: { name: string }) => s.name === `QA Үзлэг ${phoneBase}`)?.imageUrl,
+  ).toContain("res.cloudinary.com");
   for (const path of [
     "/login",
     "/register",
@@ -1700,12 +1698,10 @@ test("role workspaces show focused actions and public quick slots preselect the 
     await context.close();
   }
   await desk.dispose();
-  // Home quick slots open the one-screen general booking with the time chosen.
+  // Home «Цаг авах» opens the general booking (no service step).
   await page.goto("/");
-  await page.locator(".quick-slot-pill").first().click();
+  await page.locator(".header-book").click();
   await expect(page.getByRole("heading", { name: "Цаг захиалах" })).toBeVisible();
-  await expect(page.locator(".gb-slots-grid .time-slot-btn.is-selected")).toHaveCount(1);
-  await expect(page.locator(".gb-summary")).not.toContainText("Цагаа сонгоно уу");
   await page.getByRole("button", { name: "Бараан горим", exact: true }).click();
   await page.screenshot({
     path: "test-results/suggested-booking-dark.png",

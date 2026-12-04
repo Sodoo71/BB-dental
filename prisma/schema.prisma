@@ -141,6 +141,8 @@ model Service {
   price        Int
   duration     Int           @default(30)
   durationConfigured Boolean @default(false)
+  categoryId   String?
+  categoryRef  ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   doctorIds    String[]      @default([])
   active       Boolean       @default(true)
   sortOrder    Int           @default(0)
@@ -148,6 +150,19 @@ model Service {
   treatments   Treatment[]
 
   @@index([category, active])
+  @@index([categoryId])
+}
+
+/// Public service category (home page card, price list), edited in the CMS.
+model ServiceCategory {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  description String    @default("")
+  icon        String    @default("")
+  imageUrl    String    @default("")
+  sortOrder   Int       @default(0)
+  active      Boolean   @default(true)
+  services    Service[]
 }
 
 model Patient {

@@ -83,6 +83,7 @@ import { adminDashboard } from "@/lib/admin-dashboard";
 import { allowedNavMode, navMetrics } from "@/lib/nav-metrics";
 import { doctorHome } from "@/lib/role-dashboards";
 import { affectedAppointments } from "@/lib/schedule-impact";
+import { categoryIdFor } from "@/lib/service-category-sync";
 import { invoiceBalance } from "@/lib/invoice-math";
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -616,6 +617,15 @@ export async function GET(req: Request, ctx: Ctx) {
         total: await db.patient.count({ where }),
       });
     }
+    if (resource === "service-categories") {
+      permit(user, resource, ["ADMIN"]);
+      return json({
+        items: await db.serviceCategory.findMany({
+          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+          include: { _count: { select: { services: true } } },
+        }),
+      });
+    }
     if (resource === "services-admin") {
       // Full service list for the admin manager (incl. hidden services).
       permit(user, resource, ["ADMIN"]);
@@ -881,6 +891,22 @@ export async function POST(req: Request, ctx: Ctx) {
       });
       await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
       return json({ updated });
+    }
+    if (resource === "service-categories") {
+      // Create (no id) or update (id) a public category. Renaming keeps the
+      // linked services' category text in step.
+      permit(user, resource, ["ADMIN"]);
+      const data = v.serviceCategorySchema.parse(input);
+      const saved = await db.$transaction(async (tx) => {
+        if (!id) return tx.serviceCategory.create({ data });
+        const previous = await tx.serviceCategory.findUniqueOrThrow({ where: { id } });
+        const updated = await tx.serviceCategory.update({ where: { id }, data });
+        if (previous.name !== updated.name)
+          await tx.service.updateMany({ where: { categoryId: id }, data: { category: updated.name } });
+        return updated;
+      });
+      await audit(user, id ? "UPDATE" : "CREATE", "service-categories", saved.id);
+      return json(saved, id ? 200 : 201);
     }
     if (resource === "doctors-order") {
       // Public display order of doctors (home page and booking).
@@ -1430,9 +1456,11 @@ export async function POST(req: Request, ctx: Ctx) {
         new Set(data.doctorIds).size
       )
         throw new ApiError(400, "Үйлчилгээний эмч олдсонгүй.");
-      result = await db.service.create({
-        data: { ...data, durationConfigured: true },
-      });
+      result = await db.$transaction(async (tx) =>
+        tx.service.create({
+          data: { ...data, durationConfigured: true, categoryId: await categoryIdFor(tx, data.category) },
+        }),
+      );
     } else if (resource === "doctors") {
       permit(user, resource, ["ADMIN"]);
       const data = v.doctorSchema.parse(input);
@@ -1599,10 +1627,12 @@ export async function PATCH(req: Request, ctx: Ctx) {
       )
         throw new ApiError(400, "Үйлчилгээний эмч олдсонгүй.");
       // Saving the admin form confirms the entered duration.
-      await db.service.update({
-        where: { id },
-        data: { ...data, durationConfigured: true },
-      });
+      await db.$transaction(async (tx) =>
+        tx.service.update({
+          where: { id },
+          data: { ...data, durationConfigured: true, categoryId: await categoryIdFor(tx, data.category) },
+        }),
+      );
     } else if (resource === "doctors") {
       permit(user, resource, ["ADMIN"]);
       const data = v.doctorSchema.omit({ userId: true }).parse(input);

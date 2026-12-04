@@ -264,3 +264,94 @@
     width: 100%;
   }
 }
+
+/* Step-by-step flow */
+.gb-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gb-back {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+.gb-progress {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.gb-progress li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 4px solid var(--line);
+  min-width: 0;
+}
+.gb-progress li span {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line);
+  font-size: 11px;
+}
+.gb-progress .is-done,
+.gb-progress .is-current {
+  border-top-color: var(--brand);
+  color: var(--ink);
+}
+.gb-progress .is-done span,
+.gb-progress .is-current span {
+  background: var(--brand);
+  color: #fff;
+}
+.gb-steps .gb-section {
+  display: grid;
+  gap: 14px;
+}
+.gb-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  margin: 0 calc(-1 * var(--page-padding, 16px));
+  background: var(--surface, #fff);
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 641px) {
+  .gb-sticky {
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card, 16px);
+  }
+}
+.gb-success-actions {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+}
+.gb-success-actions .button {
+  min-height: 48px;
+  justify-content: center;
+}
+.gb-steps .gb-fields input,
+.gb-steps .gb-fields textarea {
+  font-size: 16px;
+}
