@@ -1,41 +1,298 @@
 /* Public home, mobile first: one column, generous space, thumb-zone CTA. */
+/* Teal palette of the public site (scoped; ERP keeps its own tokens). */
+.home-v3 {
+  --hero-teal: #2f7a7c;
+  --hero-teal-dark: #245f61;
+  --hero-muted: #4f6668;
+  --teal: var(--hero-teal);
+  --deep: var(--hero-teal-dark);
+  --brand: var(--hero-teal);
+  --brand-surface: #e8f4f3;
+}
 .home-v3 main {
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
-.home-v3 .bloom-wordmark,
-.home-v3 .hero-trust-badges {
-  display: none;
+@media (min-width: 768px) {
+  .home-v3 main {
+    padding-bottom: 0;
+  }
 }
-.home-v3 .bloom-hero {
-  padding-block: 24px 16px;
+.home-v3 .brand-name {
+  font-family: var(--font-serif);
+  color: var(--hero-teal);
 }
-.home-v3 .bloom-hero-feature {
-  gap: 18px;
+.home-v3 .brand-caption {
+  color: var(--hero-muted);
 }
-.home-v3 .bloom-hero-copy h1 {
-  font-size: clamp(1.6rem, 7vw, 2.6rem);
+.home-v3 .header-book {
+  border-radius: 14px;
+}
+
+/* Centered section heading: eyebrow · serif title · one line of text. */
+.home-head {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  margin-bottom: 8px;
+}
+.home-head-eyebrow {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--hero-teal);
+}
+.home-head h2 {
+  margin: 0;
+  color: var(--hero-teal);
+  font-size: clamp(1.7rem, 7vw, 3rem);
+  font-weight: 700;
   line-height: 1.15;
-  margin-bottom: 10px;
+  letter-spacing: -0.01em;
 }
-.home-v3 .bloom-hero-copy p {
+.home-head-text {
+  margin: 0;
+  max-width: 560px;
+  color: var(--hero-muted);
   font-size: 16px;
-  margin: 0 0 16px;
 }
-.home-v3 .hero-btn-call {
-  display: none;
+.home-more-link {
+  justify-self: center;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--hero-teal);
 }
-.home-v3 .hero-image,
-.home-v3 .hero-logo {
-  max-height: 34vh;
-  width: auto;
-  max-width: 100%;
+.home-section-tint {
+  max-width: none;
+  background: #f3faf8;
 }
+.home-section-tint > * {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+/* Booking: the general booking flow inside one white card. */
+.home-booking {
+  max-width: none;
+  background: #f3faf8;
+  padding-block: 40px;
+}
+.home-booking-card {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  border: 1px solid #d7ebe6;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 18px 40px -24px #145b5b40;
+  overflow: hidden;
+}
+.gb-embedded.gb-container {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+.gb-embedded .gb-header {
+  padding: 20px 16px 18px;
+  background: #f6fbf9;
+  border-bottom: 1px solid #e1efeb;
+}
+.gb-embedded .gb-header-row {
+  min-height: 0;
+}
+
+.gb-embedded-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Stepper: numbered circles joined by a line, label below. */
+.gb-embedded .gb-progress {
+  position: relative;
+  margin-top: 10px;
+  gap: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.gb-embedded .gb-progress li {
+  position: relative;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  color: var(--hero-muted);
+}
+.gb-embedded .gb-progress li + li::before {
+  content: "";
+  position: absolute;
+  top: 19px;
+  right: calc(50% + 26px);
+  width: calc(100% - 52px);
+  height: 1px;
+  background: #d5e7e3;
+}
+.gb-embedded .gb-progress li span {
+  width: 38px;
+  height: 38px;
+  font-size: 15px;
+  background: #fff;
+  border: 1px solid #d5e7e3;
+  color: var(--hero-muted);
+}
+.gb-embedded .gb-progress .is-current,
+.gb-embedded .gb-progress .is-done {
+  color: var(--hero-teal);
+  font-weight: 700;
+}
+.gb-embedded .gb-progress .is-current span,
+.gb-embedded .gb-progress .is-done span {
+  background: var(--hero-teal);
+  border-color: var(--hero-teal);
+  color: #fff;
+}
+.gb-embedded .gb-progress .is-done + li::before,
+.gb-embedded .gb-progress .is-current + li::before {
+  background: #d5e7e3;
+}
+.gb-embedded .gb-progress .is-done + .is-done::before,
+.gb-embedded .gb-progress .is-done + .is-current::before {
+  background: var(--hero-teal);
+}
+.gb-embedded .gb-section {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 22px 16px;
+}
+.gb-embedded .gb-section h2 {
+  font-size: 1.2rem;
+}
+.gb-embedded .flow-error-alert,
+.gb-embedded > .gb-feedback {
+  margin: 12px 16px 0;
+}
+/* Confirm bar: inside the card, never sticky (the page has its own CTA). */
+.gb-embedded .gb-sticky,
+.gb-embedded .gb-confirm {
+  position: static;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #e1efeb;
+  border-radius: 0;
+  padding: 14px 16px;
+  background: #f6fbf9;
+}
+.home-booking .gb-success {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+@media (min-width: 641px) {
+  .gb-embedded .gb-header {
+    padding: 28px 40px 24px;
+  }
+  .gb-embedded .gb-section {
+    padding: 28px 40px;
+  }
+  .gb-embedded .gb-sticky,
+  .gb-embedded .gb-confirm {
+    padding: 16px 40px;
+  }
+}
+
+/* Footer: four columns on desktop (screenshot layout), one on phones. */
+.home-v3 .site-footer {
+  background: #35787b;
+}
+.home-v3 .site-footer .brand-name {
+  color: #fff;
+}
+.home-v3 .site-footer .brand-caption {
+  color: #b4dedc;
+}
+.home-v3 .footer-hours p,
+.home-v3 .footer-contact .address {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+.home-v3 .footer-hours svg,
+.home-v3 .footer-contact svg {
+  flex: none;
+  margin-top: 3px;
+  color: #a9e1dc;
+}
+.home-v3 .footer-contact .address {
+  margin-top: 16px;
+}
+.home-v3 .footer-book {
+  background: #3f8a8c;
+  justify-content: center;
+}
+.home-v3 .footer-book:hover {
+  background: #4a9799;
+}
+.home-v3 .footer-social-links {
+  display: flex;
+  gap: 16px;
+  margin-top: 16px;
+}
+@media (max-width: 1000px) {
+  .home-v3 .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+}
+@media (max-width: 640px) {
+  .home-v3 .site-footer {
+    padding-top: 44px;
+  }
+  .home-v3 .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 28px;
+    padding-bottom: 32px;
+  }
+  .home-v3 .copyright {
+    padding-bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+}
+html[data-theme="dark"] :is(.home-section-tint, .home-booking) {
+  background: var(--background);
+}
+html[data-theme="dark"] .home-booking-card {
+  background: var(--surface);
+  border-color: var(--line);
+}
+html[data-theme="dark"] :is(.gb-embedded .gb-header, .gb-embedded .gb-sticky, .gb-embedded .gb-confirm) {
+  background: var(--surface);
+  border-color: var(--line);
+}
+html[data-theme="dark"] :is(.home-head h2, .home-head-eyebrow, .home-more-link) {
+  color: #8fd3cf;
+}
+
 .home-section {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 28px 16px;
+  padding: 40px 16px;
   display: grid;
-  gap: 16px;
+  gap: 18px;
+}
+@media (min-width: 900px) {
+  .home-section {
+    padding-block: 72px;
+    gap: 28px;
+  }
 }
 .home-section-head {
   display: flex;
@@ -301,4 +558,41 @@
   body:has(.home-v3) .theme-switcher {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
+}
+.home-v3 .footer-grid h2 {
+  font-family: var(--font-sans);
+  font-weight: 700;
+}
+/* globals.css gives every .public-home button `display: inline-flex` on
+   phones (touch targets); these buttons are laid out on their own grid. */
+.public-home .home-categories button.home-category {
+  display: grid;
+  align-items: start;
+}
+.public-home .v2-hero-showcase .v2-hero-controls button {
+  display: grid;
+}
+
+/* Category card footer and the short service summary (no prices). */
+.home-category-more {
+  margin-top: auto;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hero-teal);
+}
+.home-service-summary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-service-summary li {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--brand-surface, #e8f4f3);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.3;
 }

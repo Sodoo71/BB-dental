@@ -731,11 +731,12 @@ function TariffPanel({ onMessage }: { onMessage: (msg: string) => void }) {
 
         <div className="bom-info-card" style={{ background: "#f0fdfa", border: "1px solid #99f6e4", borderRadius: "12px", padding: "16px", marginTop: "20px" }}>
           <h4 style={{ fontSize: "13px", fontWeight: 700, color: "#0f766e", marginBottom: "6px" }}>
-            ℹ️ BOM (Bill of Materials) материалын авто-зарцуулалт идэвхтэй
+            ℹ️ BOM (Bill of Materials) — үйлчилгээ бүрийн материал
           </h4>
           <p style={{ fontSize: "12px", color: "#134e4a", lineHeight: 1.5 }}>
-            Эмч эмчилгээ хадгалах үед тухайн үйлчилгээний төрлөөс хамааран агуулахаас орц материалууд (композит, бонд,
-            гуттаперч, анестези, марль, паст гэх мэт) автоматаар хасагдаж тооцогдоно.
+            Үйлчилгээ засах цонхны «Материал (BOM)» хэсэгт тухайн үйлчилгээг нэг удаа хийхэд зарцуулагдах барааг тоо
+            ширхэгтэй нь тохируулна. Эмчилгээ бүртгэхэд яг тэдгээр нь агуулахаас хасагдана. Тохируулаагүй үйлчилгээнд юу ч
+            хасагдахгүй.
           </p>
         </div>
       </section>

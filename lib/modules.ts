@@ -160,7 +160,7 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Үйлчилгээ, үнэ, хугацаа, тариф импорт.",
     defaultRoles: ["ADMIN"],
     sections: ["services"],
-    erp: ["services", "services-admin", "services-bulk", "service-categories"],
+    erp: ["services", "services-admin", "services-bulk", "service-categories", "service-materials"],
     reception: [],
   },
   {

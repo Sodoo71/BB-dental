@@ -13,6 +13,8 @@ import {
 } from "@/lib/booking";
 import { rateLimit } from "@/lib/auth";
 import { dateSchema, today } from "@/lib/domain";
+import { categoriesFromServices } from "@/lib/service-categories";
+import { captureServerError } from "@/lib/monitoring";
 import {
   ApiError,
   body,
@@ -76,45 +78,55 @@ export async function GET(req: Request, ctx: Ctx) {
     }
     if (action === "clinic")
       return json({ clinic: await readPublicClinicSettings() });
-    if (action === "catalog")
-      return json({
-        clinic: await readPublicClinicSettings(),
-        services: await db.service.findMany({
-          where: { active: true },
-          select: {
-            id: true,
-            name: true,
-            imageUrl: true,
-            category: true,
-            description: true,
-            price: true,
-            categoryId: true,
-            doctorIds: true,
-          },
-          orderBy: [
-            { sortOrder: "asc" },
-            { category: "asc" },
-            { name: "asc" },
-            { id: "asc" },
-          ],
-        }),
-        categories: await db.serviceCategory.findMany({
-          where: { active: true },
-          orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-          select: { id: true, name: true, description: true, icon: true, imageUrl: true, sortOrder: true, active: true },
-        }),
-        doctors: await db.doctor.findMany({
+    if (action === "catalog") {
+      // Doctors and clinic settings never depend on the service tables, so a
+      // missing migration there cannot take down booking (doctor step).
+      const [clinic, doctors] = await Promise.all([
+        readPublicClinicSettings(),
+        db.doctor.findMany({
           where: { active: true },
           orderBy: [{ sortOrder: "asc" }, { name: "asc" }, { id: "asc" }],
-          select: {
-            id: true,
-            name: true,
-            specialty: true,
-            bio: true,
-            imageUrl: true,
-          },
+          select: { id: true, name: true, specialty: true, bio: true, imageUrl: true },
         }),
-      });
+      ]);
+      const serviceOrder = [
+        { sortOrder: "asc" as const },
+        { category: "asc" as const },
+        { name: "asc" as const },
+        { id: "asc" as const },
+      ];
+      const baseSelect = {
+        id: true,
+        name: true,
+        imageUrl: true,
+        category: true,
+        description: true,
+        // No price: the public site shows services without prices.
+      };
+      try {
+        const [services, categories] = await Promise.all([
+          db.service.findMany({
+            where: { active: true },
+            select: { ...baseSelect, categoryId: true },
+            orderBy: serviceOrder,
+          }),
+          db.serviceCategory.findMany({
+            where: { active: true },
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+            select: { id: true, name: true, description: true, icon: true, imageUrl: true, sortOrder: true, active: true },
+          }),
+        ]);
+        return json({ clinic, services, categories, doctors });
+      } catch (error) {
+        // ServiceCategory / Service.categoryId not migrated yet: fall back to
+        // the Service.category text so the home page still works.
+        captureServerError(error, { route: "public/catalog", fallback: "categories-from-services" });
+        const services = await db.service
+          .findMany({ where: { active: true }, select: baseSelect, orderBy: serviceOrder })
+          .catch(() => []);
+        return json({ clinic, services, categories: categoriesFromServices(services), doctors });
+      }
+    }
     if (action === "suggestions") {
       const date = dateSchema.parse(q.get("date") || today());
       const doctors = await publicDoctors();

@@ -1,4 +1,5 @@
-import { autoConsumeTreatmentBOM } from "@/lib/bom";
+import { autoConsumeTreatmentBOM, getServiceMaterials, materialCounts, replaceServiceMaterials } from "@/lib/bom";
+import { bomProblems } from "@/lib/bom-plan";
 import { schedulePolicy, scheduleLockDays } from "@/lib/schedule-policy";
 import { appointmentDuration, serviceLabel } from "@/lib/booking-rules";
 import { syncDoctorLink } from "@/lib/staff-roles";
@@ -84,6 +85,7 @@ import { allowedNavMode, navMetrics } from "@/lib/nav-metrics";
 import { doctorHome } from "@/lib/role-dashboards";
 import { affectedAppointments } from "@/lib/schedule-impact";
 import { categoryIdFor } from "@/lib/service-category-sync";
+import { groupServiceBulkItems } from "@/lib/service-bulk";
 import { invoiceBalance } from "@/lib/invoice-math";
 
 type Ctx = { params: Promise<{ path: string[] }> };
@@ -633,10 +635,25 @@ export async function GET(req: Request, ctx: Ctx) {
         orderBy: [{ sortOrder: "asc" }, { category: "asc" }, { name: "asc" }],
         take: 1000,
       });
+      const bom = await materialCounts();
       return json({
-        items,
+        items: items.map((s) => ({ ...s, materialCount: bom.get(s.id) ?? 0 })),
         unconfigured: items.filter((s) => !s.durationConfigured).length,
       });
+    }
+    if (resource === "service-materials") {
+      // BOM editor: the service's materials plus every active inventory item.
+      permit(user, resource, ["ADMIN"]);
+      const serviceId = q.get("serviceId");
+      const [items, materials] = await Promise.all([
+        db.inventoryItem.findMany({
+          where: { active: true },
+          select: { id: true, name: true, unit: true, quantity: true, sku: true },
+          orderBy: { name: "asc" },
+        }),
+        serviceId ? getServiceMaterials(z.string().uuid().parse(serviceId)) : Promise.resolve([]),
+      ]);
+      return json({ items, materials });
     }
     if (resource === "services") {
       const where: Prisma.ServiceWhereInput = {
@@ -869,26 +886,43 @@ export async function POST(req: Request, ctx: Ctx) {
     )
       throw new ApiError(400, "Захиалгын ID шаардлагатай.");
     const input = await body(req);
+    if (resource === "service-materials") {
+      // Replace one service's BOM (which items, how many per treatment).
+      permit(user, resource, ["ADMIN"]);
+      const data = v.serviceMaterialsSchema.parse(input);
+      const problems = bomProblems(data.materials);
+      if (problems.length) throw new ApiError(400, problems[0]);
+      const ids = data.materials.map((m) => m.itemId);
+      const [service, found] = await Promise.all([
+        db.service.findUnique({ where: { id: data.serviceId }, select: { id: true } }),
+        db.inventoryItem.count({ where: { id: { in: ids }, active: true } }),
+      ]);
+      if (!service) throw new ApiError(404, "Үйлчилгээ олдсонгүй.");
+      if (found !== ids.length) throw new ApiError(400, "Бараа материал олдсонгүй эсвэл идэвхгүй байна.");
+      await replaceServiceMaterials(data.serviceId, data.materials);
+      await audit(user, "SERVICE_BOM_UPDATE", "services", data.serviceId);
+      return json({ count: data.materials.length });
+    }
     if (resource === "services-bulk") {
       // Inline / bulk edits from the admin service manager.
       permit(user, resource, ["ADMIN"]);
       const { items } = v.serviceBulkSchema.parse(input);
-      const updated = await db.$transaction(async (tx) => {
-        let count = 0;
-        for (const item of items) {
-          const changed = await tx.service.updateMany({
-            where: { id: item.id },
+      // One UPDATE … WHERE id IN (…) per distinct change instead of one per
+      // service: saving 79 rows used to exceed the 5 s transaction limit on a
+      // remote database (HTTP 500).
+      const groups = groupServiceBulkItems(items);
+      const results = await db.$transaction(
+        groups.map((g) =>
+          db.service.updateMany({
+            where: { id: { in: g.ids } },
             data: {
-              ...(item.duration !== undefined
-                ? { duration: item.duration, durationConfigured: true }
-                : {}),
-              ...(item.active !== undefined ? { active: item.active } : {}),
+              ...(g.duration !== undefined ? { duration: g.duration, durationConfigured: true } : {}),
+              ...(g.active !== undefined ? { active: g.active } : {}),
             },
-          });
-          count += changed.count;
-        }
-        return count;
-      });
+          }),
+        ),
+      );
+      const updated = results.reduce((n, r) => n + r.count, 0);
       await audit(user, "SERVICES_BULK_UPDATE", "services", `${updated} items`);
       return json({ updated });
     }

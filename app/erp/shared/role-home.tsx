@@ -4,39 +4,19 @@ import {
   ArrowUpRight,
   CalendarDays,
   CreditCard,
-  FileChartColumn,
   Stethoscope,
   Users,
-  UserRoundCog,
 } from "lucide-react";
 import { useUser } from "../shell";
 import AdminDashboard from "../roles/admin/admin-dashboard";
 import { roleNames, today } from "@/lib/domain";
 export default function RoleHome() {
   const user = useUser();
+  // Admin: the dashboard itself is the home (greeting lives in the page title,
+  // navigation in the sidebar).
+  if (user.role === "ADMIN") return <AdminDashboard />;
   const actions =
-    user.role === "ADMIN"
-      ? [
-          {
-            href: "/erp/reports",
-            name: "Тайлан, орлого",
-            text: "Үйлчилгээ, сар, жилээр шинжлэх",
-            icon: FileChartColumn,
-          },
-          {
-            href: "/erp/schedules",
-            name: "Багийн хуваарь",
-            text: "Эмч, сувилагчийн ажиллах өдөр",
-            icon: CalendarDays,
-          },
-          {
-            href: "/erp/users",
-            name: "Ажилтан, эрх",
-            text: "Бүртгэл зөвшөөрөх, эрх удирдах",
-            icon: UserRoundCog,
-          },
-        ]
-      : user.role === "RECEPTION"
+    user.role === "RECEPTION"
         ? [
             {
               href: "/erp/appointments",
@@ -86,16 +66,13 @@ export default function RoleHome() {
           </span>
           <h2>Сайн байна уу, {user.name}</h2>
           <p>
-            {user.role === "ADMIN"
-              ? "Эмнэлгийн үзүүлэлт, баг болон үйл ажиллагаагаа нэг дор удирдаарай."
-              : user.role === "RECEPTION"
+            {user.role === "RECEPTION"
                 ? "Өдрийн захиалга, өвчтөний бүртгэл болон кассын ажлаа эндээс эхлүүлээрэй."
                 : "Өөрийн үзлэг, эмчилгээ болон өвчтөний мэдээллээ хялбар удирдаарай."}
           </p>
         </div>
         <span className="role-welcome-mark">BB</span>
       </div>
-      {user.role === "ADMIN" && <AdminDashboard />}
       <div className="role-actions">
         {actions.map((a) => (
           <Link key={a.href} href={a.href}>

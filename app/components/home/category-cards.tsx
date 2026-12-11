@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Stethoscope } from "lucide-react";
-import { money } from "@/lib/domain";
 import { cloudinaryUrl } from "@/lib/cloudinary-url";
-import { categorySummaries, type CategoryRow } from "@/lib/service-categories";
+import { categorySummaries, displayCategoryName, summarizeServiceNames, type CategoryRow } from "@/lib/service-categories";
 import BottomSheet from "../../erp/shared/bottom-sheet";
 import type { Entity } from "../../erp/ui";
 
@@ -24,11 +22,11 @@ export default function CategoryCards({
   loading: boolean;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const cards = categorySummaries(categories, services.map((s) => ({ ...s, price: s.price ?? 0 })));
+  const cards = categorySummaries(categories, services);
   const current = cards.find((c) => c.id === open);
-  const list = current
-    ? services.filter((s) => (s.categoryId ? s.categoryId === current.id : s.category?.trim() === current.name))
-    : [];
+  const servicesOf = (c: { id: string; name: string }) =>
+    services.filter((s) => (s.categoryId ? s.categoryId === c.id : s.category?.trim() === c.name));
+  const summary = current ? summarizeServiceNames(servicesOf(current).map((s) => String(s.name ?? ""))) : [];
   return (
     <>
       <div className="home-categories">
@@ -51,29 +49,28 @@ export default function CategoryCards({
                 {c.icon || <Stethoscope size={24} />}
               </span>
             )}
-            <strong>{c.name}</strong>
+            <strong>{displayCategoryName(c.name)}</strong>
             {c.description && <span className="home-category-desc">{c.description}</span>}
-            {c.minPrice !== null && <span className="home-category-price">{money(c.minPrice)}-аас эхлэн</span>}
+            <span className="home-category-more">
+              {summarizeServiceNames(servicesOf(c).map((s) => String(s.name ?? ""))).length} төрөл →
+            </span>
           </button>
         ))}
       </div>
-      <BottomSheet open={Boolean(current)} title={current?.name ?? ""} onClose={() => setOpen(null)}
+      <BottomSheet open={Boolean(current)} title={current ? displayCategoryName(current.name) : ""} onClose={() => setOpen(null)}
         footer={
-          <Link href="/booking" className="button">
+          <a href="#booking" className="button" onClick={() => setOpen(null)}>
             📅 Цаг авах
-          </Link>
+          </a>
         }
       >
         {current?.description && <p className="home-sheet-desc">{current.description}</p>}
-        <ul className="home-price-list">
-          {list.map((s) => (
-            <li key={s.id}>
-              <span>{s.name}</span>
-              <strong>{money(s.price ?? 0)}</strong>
-            </li>
+        <ul className="home-service-summary">
+          {summary.map((name) => (
+            <li key={name}>{name}</li>
           ))}
         </ul>
-        <p className="home-sheet-note">Цаг захиалахдаа үйлчилгээ сонгох шаардлагагүй. Эмч үзлэгийн үеэр зөвлөнө.</p>
+        <p className="home-sheet-note">Үнэ, эмчилгээний төлөвлөгөөг эмч үзлэгийн үеэр тайлбарлана. Цаг захиалахдаа юу үзүүлэхээ л сонгоход хангалттай.</p>
       </BottomSheet>
     </>
   );

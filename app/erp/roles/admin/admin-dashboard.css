@@ -363,3 +363,127 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ---- Calm layout: toolbar row, every section a card ---- */
+.dash-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.dash-toolbar .dash-period-label {
+  margin: 0;
+}
+.admin-dashboard .dash-section,
+.admin-dashboard .attention-card {
+  padding: 16px;
+  border: 1px solid var(--erp-border, #e3e7ea);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.admin-dashboard .attention-card {
+  border-color: #fed7aa;
+  background: #fffbf5;
+}
+.admin-dashboard .dash-section > header {
+  min-height: 32px;
+}
+.admin-dashboard .dash-section-link {
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--erp-accent, #2f7a7c);
+}
+.revenue-summary,
+.mini-stats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.revenue-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mini-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.revenue-summary > div,
+.mini-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--erp-surface-2, #f6f8f9);
+  min-width: 0;
+}
+.revenue-summary dt,
+.mini-stats dt {
+  font-size: 12px;
+  color: var(--erp-muted, #64748b);
+}
+.revenue-summary dd,
+.mini-stats dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.mini-stats .is-strong {
+  background: #e8f4f3;
+}
+.mini-stats .is-strong dd {
+  color: var(--erp-accent, #2f7a7c);
+}
+.rank-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--erp-surface-2, #f1f4f5);
+  justify-self: start;
+}
+.rank-toggle button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--erp-muted, #64748b);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rank-toggle button[aria-pressed="true"] {
+  background: var(--surface, #fff);
+  color: var(--erp-text, #1f2933);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.admin-dashboard .dash-empty {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--erp-surface-2, #f6f8f9);
+  color: var(--erp-muted, #64748b);
+  font-size: 14px;
+}
+.admin-dashboard .dash-empty a {
+  color: var(--erp-accent, #2f7a7c);
+  font-weight: 600;
+}
+@media (max-width: 520px) {
+  .revenue-summary,
+  .mini-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Money never breaks mid-number; the narrow right column uses 2 per row. */
+.mini-stats {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.revenue-summary dd,
+.mini-stats dd {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 15px;
+}

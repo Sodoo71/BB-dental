@@ -587,24 +587,28 @@ export function LoadingSkeleton({
 export const TREATMENT_TEMPLATES = [
   {
     label: "Цоорлын ломбо",
+    match: "ломбо",
     diagnosis: "K02.1 Тугалмайн цоорол",
     procedure:
       "Цоорсон хэсгийг цэвэрлэж, пааланг сийлэн бондинг түрхэж, фото ломбоор сэргээн өнгөлөв.",
   },
   {
     label: "Сувгийн эмчилгээ 1-р шат",
+    match: "суваг",
     diagnosis: "K04.0 Зөөлцийн үрэвсэл",
     procedure:
       "Зөөлцийг авч, сувгийг механик болон химийн аргаар боловсруулан ариутгаж, эмийн түрхлэг хийж түр ломбо тавив.",
   },
   {
     label: "Түүш цэвэрлэгээ & Өнгөлгөө",
+    match: "чулуу",
     diagnosis: "K05.1 Буйлны архаг үрэвсэл",
     procedure:
       "Бүх шүдний хатуу болон зөөлөн өнгөр, чулууг хэт авиан аппаратаар түүж, Air-flow өнгөлөгч оогоор өнгөлөв.",
   },
   {
     label: "Шүд авалт",
+    match: "шүд авалт",
     diagnosis: "K04.7 Периодонтит / Сурвалжийн хугарал",
     procedure:
       "Хэсгийн мэдээ алдуулалт хийж, шүдийг гэмтэл багатай аргаар авч, түүшин сэртэнг цэвэрлэн хөвөн хавчуулав.",
@@ -717,10 +721,16 @@ export function EntityForm({
                     key={t.label}
                     className="template-btn"
                     onClick={() => {
+                      // Also pick the matching service if none is chosen yet.
+                      const serviceField = fields.find((f) => f.key === "serviceId");
+                      const service = serviceField?.options?.find((o) =>
+                        String(o.label).toLowerCase().includes(t.match),
+                      );
                       setValues((curr) => ({
                         ...curr,
                         diagnosis: t.diagnosis,
                         procedure: t.procedure,
+                        ...(service && !curr.serviceId ? { serviceId: service.value } : {}),
                       }));
                     }}
                   >

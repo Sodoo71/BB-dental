@@ -1,16 +1,6 @@
-import { Suspense } from "react";
-import type { Metadata } from "next";
-import PriceList from "../components/price-list";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Үнийн жагсаалт | BB Dental Clinic",
-  description: "Шүдний эмнэлгийн үйлчилгээний үнийн жагсаалт: хайлт, ангиллаар шүүх.",
-};
-
+/** The public site shows services without prices; old links go to the services section. */
 export default function PricesPage() {
-  return (
-    <Suspense fallback={<div className="erp-loading">Ачаалж байна…</div>}>
-      <PriceList />
-    </Suspense>
-  );
+  redirect("/#services");
 }

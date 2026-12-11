@@ -3,7 +3,7 @@ import { useMessage } from "../ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowDownToLine, ArrowUpRight, CalendarDays, BellRing, Check, CreditCard, Download, FileText, Pencil, Plus, RefreshCw, Search, Stethoscope, Trash2, Upload } from "lucide-react";
+import { ArrowDownToLine, ArrowUpRight, CalendarDays, BellRing, Check, CreditCard, Download, FileText, Pencil, Plus, RefreshCw, Search, Stethoscope, Trash2 } from "lucide-react";
 import { useUser } from "../shell";
 import { Feedback, LoadingSkeleton, Pagination, useResource } from "../ui";
 import RoleHome from "./role-home";
@@ -12,6 +12,7 @@ import { doctorStatusTransitions } from "@/lib/appointment-rules";
 import ScheduleForm from "./schedule-form";
 import DoctorDetail from "../roles/admin/doctor-detail";
 import ServicesManager from "../roles/admin/services-manager";
+import ServiceForm from "../roles/admin/service-form";
 import { api, Empty, EntityForm, Modal, type Entity } from "../ui";
 import { statusNames, today, dateSchema } from "@/lib/domain";
 import { AppointmentFocus } from "./appointment-focus";
@@ -242,6 +243,10 @@ export function WorkspaceData({ module }: { module: string }) {
       request.current?.abort();
     };
   }, [load, version]);
+  // The admin service manager has its own toolbar (search, Excel, add).
+  const servicesAdmin = module === "services" && user.role === "ADMIN";
+  // The admin dashboard has its own period chips and data; no list toolbar.
+  const adminDash = module === "dashboard" && user.role === "ADMIN";
   const canCreate =
     user.role === "ADMIN"
       ? !["dashboard", "reports", "settings", "audit"].includes(module)
@@ -379,65 +384,25 @@ export function WorkspaceData({ module }: { module: string }) {
             {module === "dashboard" ? "ЕРӨНХИЙ ТОЙМ" : "АЖЛЫН ОРЧИН"}
           </p>
           <h1>{title.title}</h1>
-          <p>{title.subtitle}</p>
+          <p>
+            {adminDash
+              ? `Сайн байна уу, ${user.name} · ${today().slice(0, 4)} оны ${Number(today().slice(5, 7))}-р сарын ${Number(today().slice(8))}, ${weekdayNames[new Date(`${today()}T12:00Z`).getUTCDay()]}`
+              : title.subtitle}
+          </p>
         </div>
         <div className="workspace-heading-actions">
-          <button
-            className="erp-icon-button"
-            aria-label="Шинэчлэх"
-            onClick={() => setVersion((v) => v + 1)}
-          >
-            <RefreshCw size={18} />
-          </button>
-          {module === "services" && user.role === "ADMIN" && (
-            <>
-              <a
-                href="/api/export/tariff"
-                className="erp-secondary"
-                download
-                title="Үнийн тарифыг Excel (.xlsx) файлаар татах"
-              >
-                <Download size={16} />
-                Тариф татах (Excel)
-              </a>
-              <label
-                className="erp-secondary"
-                style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "6px" }}
-                title="Excel (.xlsx) файлаас тариф шинэчлэх"
-              >
-                <Upload size={16} />
-                Тариф оруулах (.xlsx)
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  style={{ display: "none" }}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const fd = new FormData();
-                    fd.append("file", file);
-                    try {
-                      const res = await fetch("/api/erp/tariff/import", {
-                        method: "POST",
-                        body: fd,
-                      });
-                      const json = await res.json();
-                      if (!res.ok) throw new Error(json.message || "Алдаа гарлаа.");
-                      setToast(json.message || "Тариф амжилттай шинэчлэгдлээ.");
-                      setVersion((v) => v + 1);
-                    } catch (err) {
-                      setActionError((err as Error).message);
-                    } finally {
-                      e.target.value = "";
-                    }
-                  }}
-                />
-              </label>
-            </>
+          {!servicesAdmin && !adminDash && (
+            <button
+              className="erp-icon-button"
+              aria-label="Шинэчлэх"
+              onClick={() => setVersion((v) => v + 1)}
+            >
+              <RefreshCw size={18} />
+            </button>
           )}
           {module === "reports"
             ? exports
-            : canCreate && (
+            : canCreate && !servicesAdmin && (
                 <button
                   className="erp-primary"
                   disabled={optionsLoading || !!optionsError}
@@ -459,7 +424,7 @@ export function WorkspaceData({ module }: { module: string }) {
         />
       )}
       {(module === "schedules" || module === "calendar") && <RosterCalendar />}
-      {module === "dashboard" && (
+      {module === "dashboard" && !adminDash && (
         <div className="greeting-strip">
           <span>
             Сайн байна уу, <strong>{user.name}</strong>{" "}
@@ -473,6 +438,7 @@ export function WorkspaceData({ module }: { module: string }) {
           </Link>
         </div>
       )}
+      {!servicesAdmin && !adminDash && (
       <div className="workspace-toolbar">
         {[
           "appointments",
@@ -629,6 +595,7 @@ export function WorkspaceData({ module }: { module: string }) {
           </select>
         )}
       </div>
+      )}
       {optionsError && (
         <Feedback retry={() => setVersion((v) => v + 1)}>
           Сонголтын мэдээлэл: {optionsError}
@@ -1173,6 +1140,10 @@ export function WorkspaceData({ module }: { module: string }) {
               ? form.item
                 ? "Ажлын хуваарь засах"
                 : "Ажлын хуваарь нэмэх"
+              : form.resource === "services"
+                ? form.item
+                  ? "Үйлчилгээ засах"
+                  : "Үйлчилгээ нэмэх"
               : form.item
                 ? form.resource === "patients"
                   ? "Өвчтөний мэдээлэл засах"
@@ -1219,6 +1190,14 @@ export function WorkspaceData({ module }: { module: string }) {
               doctorId={user.doctorId}
               initial={form.initial}
               item={form.item}
+              onCancel={() => setForm(null)}
+              onSaved={saved}
+            />
+          ) : form.resource === "services" ? (
+            <ServiceForm
+              item={form.item}
+              doctors={options.doctors}
+              categories={[...new Set(options.services.map((sv) => String(sv.category || "")).filter(Boolean))]}
               onCancel={() => setForm(null)}
               onSaved={saved}
             />

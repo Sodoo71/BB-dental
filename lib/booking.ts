@@ -331,7 +331,7 @@ export function bookingMessage(
     weekday: "long",
     timeZone: "Asia/Ulaanbaatar",
   }).format(new Date(`${a.date}T12:00:00+08:00`));
-  return `${bookingEventTitle[event]}\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${serviceLabel(a.service)}${a.note ? `\n📝 Гомдол: ${a.note.slice(0, 300)}` : ""}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}${event === "cancelled" ? "" : "\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:"}`;
+  return `${bookingEventTitle[event]}\n👨‍⚕️ Эмч: ${a.doctor.name}\n👤 Үйлчлүүлэгч: ${a.contactName || a.patient.name}\n📞 Утас: ${a.patient.phone}\n🩺 Үйлчилгээ: ${serviceLabel(a.service)}${a.note ? `\n📝 ${a.note.slice(0, 300)}` : ""}\n📅 Өдөр: ${day}\n⏰ Цаг: ${a.startTime}${event === "cancelled" ? "" : "\nДоорх товчоор шууд баталгаажуулах эсвэл цуцлах боломжтой:"}`;
 }
 export function bookingActionTag(a: {
   date: string;

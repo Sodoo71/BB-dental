@@ -1,21 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_BOM_PRESETS } from "../lib/bom";
+import { planDeduction } from "../lib/bom-plan";
 import { CONDITION_COLORS } from "../lib/odontogram";
 
-test("BOM defaults cover main clinical categories with valid positive consumption", () => {
-  assert.ok(DEFAULT_BOM_PRESETS.length >= 4, "BOM should have at least 4 standard category presets");
-  
-  const categories = DEFAULT_BOM_PRESETS.map((p) => p.serviceCategory);
-  assert.ok(categories.includes("Нөхөн сэргээх"), "Filling category covered");
-  assert.ok(categories.includes("Сувгийн эмчилгээ"), "Endodontics covered");
-  assert.ok(categories.includes("Мэс засал"), "Surgery covered");
-  assert.ok(categories.includes("Урьдчилан сэргийлэх"), "Prevention/cleaning covered");
-
-  for (const preset of DEFAULT_BOM_PRESETS) {
-    assert.ok(preset.quantity > 0, "BOM deduction quantity must be positive");
-    assert.ok(preset.itemKeyword.length > 0, "Item keyword must be non-empty");
-  }
+test("BOM consumes only configured materials (no guessing by service name)", () => {
+  // A service without a configured BOM takes nothing from stock.
+  assert.deepEqual(planDeduction([], [{ id: "x", name: "Композит", quantity: 9, active: true }]), []);
+  const plan = planDeduction([{ itemId: "x", quantity: 2 }], [{ id: "x", name: "Композит", quantity: 9, active: true }]);
+  assert.equal(plan[0].deduct, 2);
 });
 
 test("Odontogram surface conditions contain all 5 required medical color codes", () => {

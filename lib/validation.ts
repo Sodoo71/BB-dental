@@ -41,6 +41,12 @@ export const serviceCategorySchema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(10000).default(0),
   active: z.boolean().default(true),
 });
+export const serviceMaterialsSchema = z.object({
+  serviceId: z.string().uuid(),
+  materials: z
+    .array(z.object({ itemId: z.string().uuid(), quantity: z.coerce.number().int().min(1).max(1000) }))
+    .max(50),
+});
 export const serviceBulkSchema = z.object({
   items: z
     .array(

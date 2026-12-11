@@ -148,6 +148,7 @@ model Service {
   sortOrder    Int           @default(0)
   appointments Appointment[]
   treatments   Treatment[]
+  materials    ServiceMaterial[]
 
   @@index([category, active])
   @@index([categoryId])
@@ -308,6 +309,20 @@ model InventoryItem {
   supplier  String          @default("")
   active    Boolean         @default(true)
   movements StockMovement[]
+  usedIn    ServiceMaterial[]
+}
+
+/// BOM: materials one service consumes (deducted when a treatment is recorded).
+model ServiceMaterial {
+  id        String        @id @default(uuid())
+  serviceId String
+  service   Service       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  itemId    String
+  item      InventoryItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  quantity  Int           @default(1)
+
+  @@unique([serviceId, itemId])
+  @@index([itemId])
 }
 
 model StockMovement {

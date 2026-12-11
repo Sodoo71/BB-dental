@@ -64,6 +64,7 @@ export default function AdminDashboard() {
       : `period=${preset === "custom" ? "month" : preset}`;
   const { data, error, loading, retry } = useResource<Dashboard>(`/api/erp/admin-dashboard?${query}`, version);
   const [busy, setBusy] = useState("");
+  const [rankBy, setRankBy] = useState<"count" | "revenue">("count");
   const [actionError, setActionError] = useState("");
 
   async function reviewLeave(id: string, status: "APPROVED" | "REJECTED") {
@@ -93,12 +94,21 @@ export default function AdminDashboard() {
     />
   );
   if (error) return <Feedback retry={retry}>{error}</Feedback>;
-  if (loading || !data) return <div className="admin-dashboard">{chips}<LoadingSkeleton /></div>;
+  if (loading || !data)
+    return (
+      <div className="admin-dashboard">
+        <div className="dash-toolbar">{chips}</div>
+        <LoadingSkeleton />
+      </div>
+    );
   if (!data.period || !data.receivables)
     return <Feedback retry={retry}>Самбарын өгөгдөл буруу байна.</Feedback>;
   const d = data;
   const maxRevenue = Math.max(1, ...d.revenueSeries.map((r) => r.amount));
   const todayTotal = Object.values(d.appointmentsToday).reduce((s, n) => s + n, 0);
+  const revenue30 = d.revenueSeries.reduce((sum, r) => sum + r.amount, 0);
+  const revenueDays = d.revenueSeries.filter((r) => r.amount > 0).length;
+  const topServices = rankBy === "count" ? d.topServicesByCount : d.topServicesByRevenue;
   const attention =
     d.approvals.registrations +
     d.alerts.pendingLeaves.length +
@@ -110,7 +120,14 @@ export default function AdminDashboard() {
 
   return (
     <div className="admin-dashboard" aria-label="Админы хяналтын самбар">
-      {chips}
+      <div className="dash-toolbar">
+        {chips}
+        <p className="dash-period-label">
+          {d.period.current.from === d.period.current.to
+            ? d.period.current.from
+            : `${d.period.current.from} – ${d.period.current.to}`}
+        </p>
+      </div>
       {preset === "custom" && (
         <div className="period-custom">
           <label>
@@ -123,11 +140,6 @@ export default function AdminDashboard() {
           </label>
         </div>
       )}
-      <p className="dash-period-label">
-        {d.period.current.from === d.period.current.to
-          ? d.period.current.from
-          : `${d.period.current.from} – ${d.period.current.to}`}
-      </p>
 
       {attention > 0 && (
         <section className="dash-card attention-card" aria-label="Анхаарах зүйлс">
@@ -213,7 +225,21 @@ export default function AdminDashboard() {
 
       <div className="role-dash-columns">
         <div>
-          <DashSection title="Сүүлийн 30 хоногийн орлого" href="/erp/reports">
+          <DashSection title="Орлого · сүүлийн 30 хоног" href="/erp/reports">
+            <dl className="revenue-summary">
+              <div>
+                <dt>Нийт</dt>
+                <dd>{money(revenue30)}</dd>
+              </div>
+              <div>
+                <dt>Орлоготой өдөр</dt>
+                <dd>{revenueDays}</dd>
+              </div>
+              <div>
+                <dt>Өдрийн дундаж</dt>
+                <dd>{money(revenueDays ? Math.round(revenue30 / revenueDays) : 0)}</dd>
+              </div>
+            </dl>
             <div className="revenue-chart">
               <svg
                 viewBox={`0 0 ${d.revenueSeries.length * 10} 100`}
@@ -293,14 +319,27 @@ export default function AdminDashboard() {
             )}
           </DashSection>
           <DashSection title="Шилдэг үйлчилгээ">
-            <div className="split-lists">
-              <RankList title="Тоогоор" rows={d.topServicesByCount.map((s) => [s.name, `${s.count}×`])} />
-              <RankList title="Орлогоор" rows={d.topServicesByRevenue.map((s) => [s.name, money(s.revenue)])} />
+            <div className="rank-toggle" role="group" aria-label="Эрэмбэлэх">
+              <button type="button" aria-pressed={rankBy === "count"} onClick={() => setRankBy("count")}>
+                Тоогоор
+              </button>
+              <button type="button" aria-pressed={rankBy === "revenue"} onClick={() => setRankBy("revenue")}>
+                Орлогоор
+              </button>
             </div>
+            <RankList
+              rows={topServices.map((sv) => [sv.name, rankBy === "count" ? `${sv.count} удаа` : money(sv.revenue)])}
+            />
           </DashSection>
         </div>
         <div>
           <DashSection title="Өнөөдрийн цагууд" href="/erp/calendar" count={todayTotal}>
+            {todayTotal === 0 ? (
+              <p className="dash-empty">
+                Өнөөдөр цаг алга. <Link href="/erp/calendar">Цагийн хуанли</Link>
+              </p>
+            ) : (
+              <>
             <div className="status-stack" role="img" aria-label={statusRows.map(([k]) => `${statusNames[k]}: ${d.appointmentsToday[k] ?? 0}`).join(", ")}>
               {statusRows.map(([key, cls]) =>
                 (d.appointmentsToday[key] ?? 0) > 0 ? (
@@ -319,9 +358,11 @@ export default function AdminDashboard() {
                 </div>
               ))}
             </dl>
+              </>
+            )}
           </DashSection>
-          <DashSection title="Орлого ба зардал">
-            <dl className="split-stat">
+          <DashSection title="Санхүү ба өвчтөн" href="/erp/finance">
+            <dl className="mini-stats">
               <div>
                 <dt>Орлого</dt>
                 <dd>{money(d.period.revenue.current)}</dd>
@@ -330,18 +371,21 @@ export default function AdminDashboard() {
                 <dt>Зардал</dt>
                 <dd>{money(d.period.expenses)}</dd>
               </div>
-            </dl>
-            <p className="dash-muted">Цэвэр: {money(d.period.revenue.current - d.period.expenses)}</p>
-          </DashSection>
-          <DashSection title="Өвчтөн · энэ сар" href="/erp/patients" count={d.patients.total}>
-            <dl className="split-stat">
+              <div className="is-strong">
+                <dt>Цэвэр</dt>
+                <dd>{money(d.period.revenue.current - d.period.expenses)}</dd>
+              </div>
               <div>
-                <dt>Шинэ</dt>
+                <dt>Шинэ өвчтөн</dt>
                 <dd>{d.patients.new}</dd>
               </div>
               <div>
-                <dt>Давтан</dt>
+                <dt>Давтан өвчтөн</dt>
                 <dd>{d.patients.returning}</dd>
+              </div>
+              <div>
+                <dt>Нийт өвчтөн</dt>
+                <dd>{d.patients.total}</dd>
               </div>
             </dl>
           </DashSection>

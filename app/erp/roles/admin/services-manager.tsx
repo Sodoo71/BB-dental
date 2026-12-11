@@ -1,17 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Eye, EyeOff, Pencil, Plus, Search } from "lucide-react";
+import { useRef, useState } from "react";
+import { Download, Pencil, Plus, Search, Upload, X } from "lucide-react";
 import { validDuration } from "@/lib/tariff-import";
-import {
-  api,
-  Empty,
-  Feedback,
-  LoadingSkeleton,
-  Money,
-  useResource,
-  type Entity,
-} from "../../ui";
+import { displayCategoryName } from "@/lib/service-categories";
+import { api, Empty, Feedback, LoadingSkeleton, Money, useResource, type Entity } from "../../ui";
 
 type Service = Entity & {
   id: string;
@@ -21,7 +14,9 @@ type Service = Entity & {
   duration: number;
   durationConfigured: boolean;
   active: boolean;
+  materialCount?: number;
 };
+type Filter = "all" | "active" | "hidden" | "unset";
 
 const durationError = "5–480 минут, 5-д хуваагддаг тоо оруулна уу.";
 const withoutKey = (record: Record<string, string>, key: string) => {
@@ -31,8 +26,10 @@ const withoutKey = (record: Record<string, string>, key: string) => {
 };
 
 /**
- * Admin service manager: search/filter, inline duration editing, bulk
- * duration for selected rows, and hide/show (active) without deleting.
+ * Admin service manager, one calm screen: status tabs with counts, a single
+ * toolbar (search · category · Excel · add), the list grouped by category with
+ * inline duration and an on/off switch, and a bulk bar only while rows are
+ * selected. Services are hidden, never deleted.
  */
 export default function ServicesManager({
   version,
@@ -44,28 +41,29 @@ export default function ServicesManager({
   onCreate: () => void;
 }) {
   const [refresh, setRefresh] = useState(0);
-  const request = useResource<{ items: Service[]; unconfigured: number }>(
-    "/api/erp/services-admin",
-    version + refresh,
-  );
+  const request = useResource<{ items: Service[]; unconfigured: number }>("/api/erp/services-admin", version + refresh);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [filter, setFilter] = useState<"all" | "unset" | "active" | "hidden">(
-    "all",
-  );
+  const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkDuration, setBulkDuration] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
 
-  if (request.error)
-    return <Feedback retry={request.retry}>{request.error}</Feedback>;
+  if (request.error) return <Feedback retry={request.retry}>{request.error}</Feedback>;
   if (!request.data) return <LoadingSkeleton />;
 
   const all = request.data.items;
-  const categories = [...new Set(all.map((s) => s.category))].sort();
+  const counts: Record<Filter, number> = {
+    all: all.length,
+    active: all.filter((s) => s.active).length,
+    hidden: all.filter((s) => !s.active).length,
+    unset: all.filter((s) => !s.durationConfigured).length,
+  };
+  const categories = [...new Set(all.map((s) => s.category))];
   const q = search.trim().toLocaleLowerCase();
   const items = all.filter(
     (s) =>
@@ -76,14 +74,12 @@ export default function ServicesManager({
         (filter === "active" && s.active) ||
         (filter === "hidden" && !s.active)),
   );
-  const activeCount = all.filter((s) => s.active).length;
-  const allVisibleSelected =
-    items.length > 0 && items.every((s) => selected.has(s.id));
+  const groups = categories
+    .map((c) => ({ name: c, rows: items.filter((s) => s.category === c) }))
+    .filter((g) => g.rows.length > 0);
+  const allVisibleSelected = items.length > 0 && items.every((s) => selected.has(s.id));
 
-  async function save(
-    changes: { id: string; duration?: number; active?: boolean }[],
-    done: string,
-  ) {
+  async function save(changes: { id: string; duration?: number; active?: boolean }[], done: string) {
     setBusy(true);
     setError("");
     setMessage("");
@@ -117,125 +113,117 @@ export default function ServicesManager({
     const value = Number(bulkDuration);
     if (!validDuration(value)) return setError(durationError);
     const ids = [...selected];
-    if (
-      await save(
-        ids.map((id) => ({ id, duration: value })),
-        `${ids.length} үйлчилгээнд ${value} минут оноолоо.`,
-      )
-    ) {
+    if (await save(ids.map((id) => ({ id, duration: value })), `${ids.length} үйлчилгээнд ${value} минут оноолоо.`)) {
       setSelected(new Set());
       setBulkDuration("");
     }
   }
 
-  function toggleAllVisible() {
+  async function importTariff(file: File) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const res = await fetch("/api/erp/tariff/import", { method: "POST", body: fd });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || json.message || "Тариф оруулахад алдаа гарлаа.");
+      setMessage(json.message || "Тариф амжилттай шинэчлэгдлээ.");
+      setRefresh((n) => n + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  const toggle = (ids: string[], on: boolean) =>
     setSelected((current) => {
       const next = new Set(current);
-      for (const s of items) {
-        if (allVisibleSelected) next.delete(s.id);
-        else next.add(s.id);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
       }
       return next;
     });
-  }
+
+  const tabs: [Filter, string][] = [
+    ["all", "Бүгд"],
+    ["active", "Идэвхтэй"],
+    ["hidden", "Нуусан"],
+    ["unset", "Хугацаа тохируулаагүй"],
+  ];
 
   return (
-    <div className="erp-panel data-panel services-manager">
-      <div className="data-panel-header">
-        <h2>Үйлчилгээ</h2>
-        <span>
-          Нийт {all.length} · идэвхтэй {activeCount} · нуусан{" "}
-          {all.length - activeCount}
-        </span>
-        <button type="button" className="erp-primary" onClick={onCreate}>
-          <Plus size={16} aria-hidden="true" /> Үйлчилгээ нэмэх
-        </button>
+    <div className="erp-panel sm-panel">
+      <div className="sm-tabs" role="tablist" aria-label="Үйлчилгээний төлөв">
+        {tabs.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={filter === key}
+            className={`sm-tab${filter === key ? " is-active" : ""}${key === "unset" && counts.unset > 0 ? " is-warn" : ""}`}
+            onClick={() => setFilter(key)}
+          >
+            {label} <span className="sm-count">{counts[key]}</span>
+          </button>
+        ))}
       </div>
 
-      {request.data.unconfigured > 0 && (
-        <p className="services-warning" role="status">
-          <strong>{request.data.unconfigured}</strong> үйлчилгээний хугацаа
-          тохируулаагүй байна (анхдагч 30 минут).{" "}
-          <button type="button" className="link-button" onClick={() => setFilter("unset")}>
-            Харуулах
-          </button>
-        </p>
-      )}
-
-      <div className="services-toolbar">
-        <label className="services-search">
+      <div className="sm-toolbar">
+        <label className="sm-search">
           <Search size={16} aria-hidden="true" />
           <input
             type="search"
             aria-label="Үйлчилгээ хайх"
-            placeholder="Нэр, ангиллаар хайх…"
+            placeholder="Үйлчилгээ хайх…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <select
-          aria-label="Ангилал"
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-        >
+        <select aria-label="Ангилал" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">Бүх ангилал</option>
           {categories.map((c) => (
             <option key={c} value={c}>
-              {c}
+              {displayCategoryName(c)}
             </option>
           ))}
         </select>
-        <select
-          aria-label="Шүүлт"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value as typeof filter)}
-        >
-          <option value="all">Бүгд</option>
-          <option value="unset">Хугацаа тохируулаагүй</option>
-          <option value="active">Идэвхтэй</option>
-          <option value="hidden">Нуусан</option>
-        </select>
-      </div>
-
-      {selected.size > 0 && (
-        <div className="services-bulk" role="group" aria-label="Олныг нэг дор засах">
-          <span>{selected.size} сонгосон</span>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={5}
-            max={480}
-            step={5}
-            aria-label="Сонгосон үйлчилгээний хугацаа (минут)"
-            placeholder="Минут"
-            value={bulkDuration}
-            onChange={(e) => setBulkDuration(e.target.value)}
-          />
-          <button type="button" className="erp-primary" disabled={busy || !bulkDuration} onClick={applyBulk}>
-            Хугацаа оноох
-          </button>
+        <div className="sm-actions">
+          <a href="/api/export/tariff" className="erp-secondary sm-icon-btn" download title="Тарифыг Excel файлаар татах">
+            <Download size={16} aria-hidden="true" /> <span>Excel татах</span>
+          </a>
           <button
             type="button"
-            className="erp-secondary"
+            className="erp-secondary sm-icon-btn"
             disabled={busy}
-            onClick={() =>
-              save(
-                [...selected].map((id) => ({ id, active: false })),
-                `${selected.size} үйлчилгээг нуулаа.`,
-              ).then((ok) => ok && setSelected(new Set()))
-            }
+            onClick={() => fileInput.current?.click()}
+            title="Excel (.xlsx) файлаас тариф шинэчлэх"
           >
-            Нуух
+            <Upload size={16} aria-hidden="true" /> <span>Excel оруулах</span>
           </button>
-          <button type="button" className="erp-secondary" onClick={() => setSelected(new Set())}>
-            Цуцлах
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".xlsx"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importTariff(file);
+            }}
+          />
+          <button type="button" className="erp-primary" onClick={onCreate}>
+            <Plus size={16} aria-hidden="true" /> Нэмэх
           </button>
         </div>
-      )}
+      </div>
 
       {error && <Feedback>{error}</Feedback>}
       {message && (
-        <p className="reception-success" role="status">
+        <p className="sm-message" role="status">
           {message}
         </p>
       )}
@@ -243,123 +231,154 @@ export default function ServicesManager({
       {items.length === 0 ? (
         <Empty />
       ) : (
-        <div className="erp-table-wrap" role="region" aria-label="Үйлчилгээний хүснэгт" tabIndex={0}>
-          <table className="erp-table services-table">
-            <thead>
-              <tr>
-                <th scope="col">
+        <div className="sm-list">
+          <div className="sm-head" aria-hidden="true">
+            <span />
+            <span>Үйлчилгээ</span>
+            <span>Үнэ</span>
+            <span>Хугацаа</span>
+            <span>Харагдах</span>
+            <span />
+          </div>
+          <label className="sm-select-all">
+            <input type="checkbox" checked={allVisibleSelected} onChange={() => toggle(items.map((s) => s.id), !allVisibleSelected)} />
+            Харагдаж буй {items.length}-г сонгох
+          </label>
+          {groups.map((g) => {
+            const ids = g.rows.map((s) => s.id);
+            const groupSelected = ids.every((id) => selected.has(id));
+            return (
+              <section key={g.name} className="sm-group" aria-label={displayCategoryName(g.name)}>
+                <header className="sm-group-head">
                   <input
                     type="checkbox"
-                    aria-label="Харагдаж буйг бүгдийг сонгох"
-                    checked={allVisibleSelected}
-                    onChange={toggleAllVisible}
+                    aria-label={`${displayCategoryName(g.name)} ангиллыг бүгдийг сонгох`}
+                    checked={groupSelected}
+                    onChange={() => toggle(ids, !groupSelected)}
                   />
-                </th>
-                <th scope="col">Үйлчилгээ</th>
-                <th scope="col">Үнэ</th>
-                <th scope="col">Хугацаа (мин)</th>
-                <th scope="col">Төлөв</th>
-                <th scope="col" className="actions-heading">
-                  Үйлдэл
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((s) => {
-                const draft = drafts[s.id];
-                const invalid = draft !== undefined && !validDuration(Number(draft));
-                return (
-                  <tr key={s.id} className={s.active ? "" : "is-muted"}>
-                    <td data-label="Сонгох">
-                      <input
-                        type="checkbox"
-                        aria-label={`${s.name} сонгох`}
-                        checked={selected.has(s.id)}
-                        onChange={() =>
-                          setSelected((current) => {
-                            const next = new Set(current);
-                            if (next.has(s.id)) next.delete(s.id);
-                            else next.add(s.id);
-                            return next;
-                          })
-                        }
-                      />
-                    </td>
-                    <td data-label="Үйлчилгээ">
-                      <strong>{s.name}</strong>
-                      <small className="category-tag">{s.category}</small>
-                    </td>
-                    <td data-label="Үнэ">
-                      <Money value={s.price} />
-                    </td>
-                    <td data-label="Хугацаа">
-                      <div className="duration-cell">
+                  <h3>{displayCategoryName(g.name)}</h3>
+                  <span>{g.rows.length}</span>
+                </header>
+                <ul>
+                  {g.rows.map((s) => {
+                    const draft = drafts[s.id];
+                    const invalid = draft !== undefined && !validDuration(Number(draft));
+                    return (
+                      <li key={s.id} className={`sm-row${s.active ? "" : " is-muted"}${selected.has(s.id) ? " is-selected" : ""}`}>
                         <input
-                          type="number"
-                          inputMode="numeric"
-                          min={5}
-                          max={480}
-                          step={5}
-                          aria-label={`${s.name} хугацаа (минут)`}
-                          aria-invalid={invalid}
-                          value={draft ?? String(s.duration)}
-                          disabled={busy}
-                          onChange={(e) =>
-                            setDrafts((d) => ({ ...d, [s.id]: e.target.value }))
-                          }
-                          onBlur={() => saveInline(s)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              void saveInline(s);
-                            }
-                            if (e.key === "Escape")
-                              setDrafts((d) => withoutKey(d, s.id));
-                          }}
+                          type="checkbox"
+                          aria-label={`${s.name} сонгох`}
+                          checked={selected.has(s.id)}
+                          onChange={() => toggle([s.id], !selected.has(s.id))}
                         />
-                        {!s.durationConfigured && (
-                          <span className="duration-unset" title="Админ хугацааг баталгаажуулаагүй">
-                            Хугацаа тохируулаагүй
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td data-label="Төлөв">
-                      <span className={`badge ${s.active ? "badge-confirmed" : "badge-cancelled"}`}>
-                        {s.active ? "Идэвхтэй" : "Нуусан"}
-                      </span>
-                    </td>
-                    <td data-label="Үйлдэл">
-                      <div className="row-actions">
+                        <span className="sm-name">
+                          {s.name}
+                          {s.materialCount ? (
+                            <span className="sm-bom" title="Тохируулсан материал (BOM)">
+                              BOM {s.materialCount}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="sm-price">
+                          <Money value={s.price} />
+                        </span>
+                        <span className={`sm-duration${!s.durationConfigured ? " is-unset" : ""}`}>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={5}
+                            max={480}
+                            step={5}
+                            aria-label={`${s.name} хугацаа (минут)`}
+                            aria-invalid={invalid}
+                            title={s.durationConfigured ? undefined : "Хугацааг баталгаажуулаагүй"}
+                            value={draft ?? String(s.duration)}
+                            disabled={busy}
+                            onChange={(e) => setDrafts((d) => ({ ...d, [s.id]: e.target.value }))}
+                            onBlur={() => saveInline(s)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void saveInline(s);
+                              }
+                              if (e.key === "Escape") setDrafts((d) => withoutKey(d, s.id));
+                            }}
+                          />
+                          <small>мин</small>
+                        </span>
                         <button
                           type="button"
-                          title={s.active ? "Нуух" : "Идэвхжүүлэх"}
-                          aria-label={`${s.active ? "Нуух" : "Идэвхжүүлэх"} · ${s.name}`}
+                          role="switch"
+                          aria-checked={s.active}
+                          aria-label={`${s.name} нийтэд харагдах`}
+                          className="sm-switch"
                           disabled={busy}
-                          onClick={() =>
-                            save(
-                              [{ id: s.id, active: !s.active }],
-                              `${s.name}: ${s.active ? "нуулаа" : "идэвхжүүллээ"}.`,
-                            )
-                          }
+                          onClick={() => save([{ id: s.id, active: !s.active }], `${s.name}: ${s.active ? "нуулаа" : "идэвхжүүллээ"}.`)}
                         >
-                          {s.active ? <EyeOff size={17} /> : <Eye size={17} />}
+                          <span />
                         </button>
-                        <button
-                          type="button"
-                          title="Засах"
-                          aria-label={`Засах · ${s.name}`}
-                          onClick={() => onEdit(s)}
-                        >
-                          <Pencil size={17} />
+                        <button type="button" className="sm-edit" aria-label={`Засах · ${s.name}`} title="Засах" onClick={() => onEdit(s)}>
+                          <Pencil size={16} />
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {selected.size > 0 && (
+        <div className="sm-bulk" role="group" aria-label="Сонгосон үйлчилгээг засах">
+          <strong>{selected.size} сонгосон</strong>
+          <span className="sm-bulk-duration">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={5}
+              max={480}
+              step={5}
+              aria-label="Сонгосон үйлчилгээний хугацаа (минут)"
+              placeholder="Минут"
+              value={bulkDuration}
+              onChange={(e) => setBulkDuration(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && bulkDuration) void applyBulk();
+              }}
+            />
+            <button type="button" className="erp-primary" disabled={busy || !bulkDuration} onClick={applyBulk}>
+              Хугацаа оноох
+            </button>
+          </span>
+          <button
+            type="button"
+            className="erp-secondary"
+            disabled={busy}
+            onClick={() =>
+              save([...selected].map((id) => ({ id, active: false })), `${selected.size} үйлчилгээг нуулаа.`).then(
+                (ok) => ok && setSelected(new Set()),
+              )
+            }
+          >
+            Нуух
+          </button>
+          <button
+            type="button"
+            className="erp-secondary"
+            disabled={busy}
+            onClick={() =>
+              save([...selected].map((id) => ({ id, active: true })), `${selected.size} үйлчилгээг идэвхжүүллээ.`).then(
+                (ok) => ok && setSelected(new Set()),
+              )
+            }
+          >
+            Идэвхжүүлэх
+          </button>
+          <button type="button" className="sm-bulk-close" aria-label="Сонголтыг цуцлах" onClick={() => setSelected(new Set())}>
+            <X size={18} />
+          </button>
         </div>
       )}
     </div>

@@ -72,12 +72,12 @@ test("booking message names the general visit and complaint", async () => {
     doctor: { name: "Эмч Б" },
     patient: { name: "Бат", phone: "99112233" },
     service: null,
-    note: "Араа өвдөж байна",
+    note: "Үзүүлэх: Шүд өвдөж байна\nАраа өвдөж байна",
   };
   const created = bookingMessage(base, "created");
   assert.match(created, /ШИНЭ ЦАГИЙН ЗАХИАЛГА/);
   assert.match(created, /Ерөнхий үзлэг/);
-  assert.match(created, /Гомдол: Араа өвдөж байна/);
+  assert.match(created, /📝 Үзүүлэх: Шүд өвдөж байна\nАраа өвдөж байна/);
   assert.match(created, /баталгаажуулах эсвэл цуцлах/);
   const cancelled = bookingMessage(base, "cancelled");
   assert.match(cancelled, /ЦУЦЛАГДЛАА/);
