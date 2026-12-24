@@ -1,11 +1,24 @@
 "use client";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useUser } from "../shell";
-import { Feedback, useResource } from "../ui";
+import { api, Feedback, useModalGuard, useResource, type Entity } from "../ui";
 import { GENERAL_APPOINTMENT_LABEL } from "@/lib/booking-rules";
-import { api, EntityForm, type Entity } from "../ui";
 import { today } from "@/lib/domain";
+import { addDays, ChipRow, DayStrip, TimeSlotChips } from "./mobile-kit";
+import { PatientPicker } from "./patient-picker";
 import { type Options } from "./workspace-config";
+import "./work-form.css";
+
+const WEEKDAYS = ["Ням", "Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба"];
+const dayLabel = (date: string) =>
+  date === today()
+    ? "Өнөөдөр"
+    : `${date.slice(5).replace("-", "/")} ${WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]}`;
+
+/**
+ * Book or move an appointment in one window: who, which doctor, when. An
+ * unknown patient is registered in the same field (admin and reception).
+ */
 export function AppointmentForm({
   options,
   rescheduleId,
@@ -20,145 +33,185 @@ export function AppointmentForm({
   onSaved: () => void;
 }) {
   const user = useUser();
-  const canEnterTime = user.role === "ADMIN" || user.role === "RECEPTION";
+  const staff = user.role === "ADMIN" || user.role === "RECEPTION";
+  const [patientId, setPatientId] = useState(String(initial?.patientId || ""));
   const [manualTime, setManualTime] = useState(false);
   const [selectedStartTime, setStartTime] = useState(String(initial?.startTime || ""));
-  const [selectedDoctorId, setDoctorId] = useState(
-    String(initial?.doctorId || options.doctors[0]?.id || ""),
-  );
+  const [selectedDoctorId, setDoctorId] = useState(String(initial?.doctorId || options.doctors[0]?.id || ""));
   // "" = general appointment (no service; length = generalAppointmentMinutes).
   // Only ADMIN/RECEPTION may attach a service while booking.
   const [serviceId, setServiceId] = useState(String(initial?.serviceId || ""));
-  const [date, setDate] = useState(String(initial?.date || today()));
+  const [date, setDate] = useState(() => {
+    const start = String(initial?.date || today());
+    return start < today() ? today() : start;
+  });
+  const [note, setNote] = useState(rescheduleId ? "" : String(initial?.note || ""));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useModalGuard(busy);
   const selectedService = options.services.find((s) => s.id === serviceId);
-  const eligibleDoctors = options.doctors.filter(
+  const doctors = options.doctors.filter(
     (d) =>
-      !selectedService?.doctorIds?.length ||
-      selectedService.doctorIds.includes(d.id),
+      (staff || d.id === user.doctorId) &&
+      (!selectedService?.doctorIds?.length || selectedService.doctorIds.includes(d.id)),
   );
-  const doctorId = eligibleDoctors.some((d) => d.id === selectedDoctorId)
-    ? selectedDoctorId
-    : eligibleDoctors[0]?.id || "";
-  const {
-    data: availability,
-    error: slotError,
-    loading: slotsLoading,
-    retry,
-  } = useResource<{ slots: string[] }>(
+  const doctorId = doctors.some((d) => d.id === selectedDoctorId) ? selectedDoctorId : doctors[0]?.id || "";
+  const doctorName = doctors.find((d) => d.id === doctorId)?.name;
+  const availability = useResource<{ slots: string[] }>(
     doctorId && date
       ? `/api/erp/availability?${new URLSearchParams({ doctorId, date, ...(serviceId ? { serviceId } : {}), ...(rescheduleId ? { excludeId: rescheduleId } : {}) })}`
       : null,
   );
-  const slots = availability?.slots || [];
+  const slots = availability.data?.slots || [];
   const startTime = manualTime || slots.includes(selectedStartTime) ? selectedStartTime : "";
+  const changeDate = (value: string) => {
+    if (!value || value < today()) return;
+    setDate(value);
+    setStartTime("");
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    if (!patientId) return setError("Өвчтөнөө сонгоно уу.");
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime)) return setError("Цагаа сонгоно уу.");
+    setBusy(true);
+    setError("");
+    try {
+      const patient = rescheduleId ? null : await api<Entity>(`/api/erp/patients/${patientId}`);
+      await api(rescheduleId ? `/api/erp/reschedule/${rescheduleId}` : "/api/erp/appointments", "POST", {
+        ...initial,
+        patientId,
+        ...(patient ? { name: patient.name, phone: patient.phone } : {}),
+        ...(rescheduleId ? {} : { note }),
+        startTime,
+        force: manualTime && staff,
+        doctorId,
+        serviceId: serviceId || null,
+        date,
+      });
+      onSaved();
+    } catch (err) {
+      setError((err as Error).message);
+      availability.retry();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <>
-      <div className="appointment-availability">
-        <h3>{user.role === "RECEPTION" ? "2. Эмч, цаг сонгох" : "Боломжит цаг шалгах"}</h3>
-        <div>
-          {canEnterTime && <label>Үйлчилгээ (заавал биш)<select
-            aria-label="Боломжит цагийн үйлчилгээ"
-            value={serviceId}
-            onChange={(e) => { setServiceId(e.target.value); setStartTime(""); }}
-          >
-            <option value="">{GENERAL_APPOINTMENT_LABEL} (ерөнхий хугацаа)</option>
-            {options.services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}{s.duration ? ` · ${s.duration} мин` : ""}
-              </option>
-            ))}
-          </select></label>}
-          <label>Эмч<select
-            aria-label="Боломжит цагийн эмч"
+    <form className="wf" onSubmit={submit} noValidate>
+      {!rescheduleId && (
+        <section>
+          <label htmlFor="appointment-patient">Өвчтөн</label>
+          <PatientPicker id="appointment-patient" value={patientId} onChange={setPatientId} allowCreate={staff} />
+        </section>
+      )}
+      {doctors.length > 1 && (
+        <section>
+          <span className="wf-label">Эмч</span>
+          <ChipRow
+            label="Эмч"
             value={doctorId}
-            onChange={(e) => { setDoctorId(e.target.value); setStartTime(""); }}
-          >
-            {eligibleDoctors.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </select></label>
-          <label>Огноо<input
-            aria-label="Боломжит цагийн өдөр"
-            type="date"
-            value={date}
-            min={today()}
-            onChange={(e) => { setDate(e.target.value); setStartTime(""); }}
-          /></label>
+            onChange={(id) => {
+              setDoctorId(id);
+              setStartTime("");
+            }}
+            options={doctors.map((d) => [d.id, d.name || ""] as [string, string])}
+          />
+        </section>
+      )}
+      <section>
+        <div className="wf-row">
+          <span className="wf-label">Өдөр</span>
+          <input type="date" aria-label="Өөр өдөр сонгох" value={date} min={today()} onChange={(e) => changeDate(e.target.value)} />
         </div>
-        <p>
-          {slotsLoading
-            ? "Боломжит цаг ачаалж байна…"
-            : slotError ||
-              (slots.length
-                ? slots.join(" · ")
-                : "Энэ өдөр боломжит цаг байхгүй байна.")}
-        </p>
-        {slotError && <Feedback retry={retry}>{slotError}</Feedback>}
-        {canEnterTime && <label className="appointment-manual-toggle"><input type="checkbox" checked={manualTime} onChange={e => { setManualTime(e.target.checked); setStartTime(""); }} /> Утсаар авсан захиалга — цагийг гараар оруулах</label>}
-        <label className="appointment-time-field">Эхлэх цаг
-          {manualTime ? <input aria-label="Эхлэх цаг" type="time" step="60" value={startTime} onChange={e => setStartTime(e.target.value)} /> : <select aria-label="Эхлэх цаг" value={startTime} disabled={slotsLoading} onChange={e => setStartTime(e.target.value)}><option value="">{slotsLoading ? "Цаг ачаалж байна…" : "Цаг сонгох"}</option>{slots.map(s => <option key={s} value={s}>{s}</option>)}</select>}
-        </label>
-        {manualTime && <p>Тусгай цаг оноох: ердийн ажлын хуваарь, чөлөөний хязгаараас гадуур цаг товлож болно. Сонгосон цаг өөр захиалгатай давхцахгүй, үйлчилгээний хугацаанд хүрэлцэх ёстой.</p>}
-      </div>
-      <EntityForm
-        fields={[
-          ...(initial?.patientId
-            ? []
-            : [
-                {
-                  key: "patientId",
-                  label: "Бүртгэлтэй өвчтөн сонгох (эсвэл доор шинээр бүртгэх)",
-                  type: "patient" as const,
-                },
-                { key: "name", label: "Шинэ өвчтөний нэр" },
-                {
-                  key: "phone",
-                  label: "Шинэ өвчтөний утас",
-                  type: "tel" as const,
-                },
-              ]),
-          { key: "note", label: "Тэмдэглэл", type: "textarea" },
-        ]}
-        initial={initial}
-        onCancel={onCancel}
-        submitLabel="Цаг баталгаажуулах"
-        onSubmit={async (values) => {
-          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime))
-            throw new Error("Эхлэх цагаа сонгох эсвэл гараар оруулна уу.");
-          if (!manualTime && (slotsLoading || !slots.includes(startTime)))
-            throw new Error("Одоогийн боломжит цагаас сонгоно уу.");
-          let payload: Record<string, unknown> = {
-            ...initial,
-            ...values,
-            startTime,
-            force: manualTime && canEnterTime,
-            doctorId,
-            serviceId: serviceId || null,
-            date,
-          };
-          if (payload.patientId) {
-            const patient = await api<Entity>(
-              `/api/erp/patients/${payload.patientId}`,
-            );
-            payload = { ...payload, name: patient.name, phone: patient.phone };
-          } else {
-            // An unselected optional patient picker is not a patient UUID.
-            delete payload.patientId;
-            if (!payload.name || !payload.phone)
-              throw new Error("Өвчтөн сонгох эсвэл нэр, утсыг оруулна уу.");
-          }
-          await api(
-            rescheduleId
-              ? `/api/erp/reschedule/${rescheduleId}`
-              : "/api/erp/appointments",
-            "POST",
-            payload,
-          );
-          onSaved();
-        }}
-      />
-    </>
+        <DayStrip
+          value={date}
+          onChange={changeDate}
+          start={date > addDays(today(), 13) ? addDays(date, -3) : today()}
+          today={today()}
+        />
+      </section>
+      <section>
+        <span className="wf-label">Эхлэх цаг</span>
+        {manualTime ? (
+          <>
+            <input aria-label="Эхлэх цаг" type="time" step="60" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            <p className="wf-hint">Ажлын хуваарь, чөлөөнөөс гадуур товлож болно. Өөр захиалгатай давхцаж болохгүй.</p>
+          </>
+        ) : availability.loading ? (
+          <p className="wf-hint" role="status">Сул цаг ачаалж байна…</p>
+        ) : availability.error ? (
+          <Feedback retry={availability.retry}>{availability.error}</Feedback>
+        ) : slots.length ? (
+          <TimeSlotChips slots={slots} value={startTime} onChange={setStartTime} />
+        ) : (
+          <div className="wf-empty" role="status">
+            <p>{dayLabel(date)} {doctorName ? `${doctorName} эмчид ` : ""}сул цаг алга.</p>
+            <button type="button" className="erp-secondary" onClick={() => changeDate(addDays(date, 1))}>
+              {dayLabel(addDays(date, 1))} харах
+            </button>
+          </div>
+        )}
+        {staff && (
+          <label className="wf-check">
+            <input
+              type="checkbox"
+              checked={manualTime}
+              onChange={(e) => {
+                setManualTime(e.target.checked);
+                setStartTime("");
+              }}
+            />
+            Цагийг гараар оруулах
+          </label>
+        )}
+      </section>
+      {(staff || !rescheduleId) && (
+        <details className="wf-more" open={Boolean(serviceId || note) || undefined}>
+          <summary>Үйлчилгээ, тэмдэглэл нэмэх</summary>
+          {staff && (
+            <label>
+              Үйлчилгээ
+              <select
+                value={serviceId}
+                onChange={(e) => {
+                  setServiceId(e.target.value);
+                  setStartTime("");
+                }}
+              >
+                <option value="">{GENERAL_APPOINTMENT_LABEL}</option>
+                {options.services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.duration ? ` · ${s.duration} мин` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!rescheduleId && (
+            <label>
+              Тэмдэглэл
+              <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+          )}
+        </details>
+      )}
+      <footer className="wf-footer">
+        {error && <Feedback>{error}</Feedback>}
+        <div>
+          <button type="button" className="erp-secondary" disabled={busy} onClick={onCancel}>
+            Болих
+          </button>
+          <button className="erp-primary" disabled={busy}>
+            {busy
+              ? "Хадгалж байна…"
+              : `${rescheduleId ? "Шилжүүлэх" : "Цаг товлох"}${startTime ? ` · ${dayLabel(date)} ${startTime}` : ""}`}
+          </button>
+        </div>
+      </footer>
+    </form>
   );
 }

@@ -11,6 +11,8 @@ export function TreatmentFormModal({
   doctorId,
   initial,
   item,
+  known = [],
+  submitLabel,
   onCancel,
   onSaved,
 }: {
@@ -18,20 +20,24 @@ export function TreatmentFormModal({
   doctorId?: string;
   initial?: Record<string, unknown>;
   item?: Entity;
+  /** Fields already answered by the visit; kept in `initial` and not asked. */
+  known?: string[];
+  submitLabel?: string;
   onCancel: () => void;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
 }) {
   const start = { ...initial, ...((item as Record<string, unknown>) || {}) };
   return (
     <EntityForm
-      fields={fieldsFor("treatments", options, doctorId)}
+      fields={fieldsFor("treatments", options, doctorId).filter((f) => !known.includes(f.key))}
       initial={start}
       onCancel={onCancel}
+      submitLabel={submitLabel}
       onSubmit={async (values) => {
         const payload = { ...start, ...values };
         if (payload.tooth === "") payload.tooth = null;
         await api(`/api/erp/treatments${item ? `/${item.id}` : ""}`, item ? "PATCH" : "POST", payload);
-        onSaved();
+        await onSaved();
       }}
     />
   );

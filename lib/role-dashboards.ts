@@ -4,6 +4,7 @@ import { serviceLabel } from "./booking-rules";
 import { patientAge } from "./patient-demographics";
 import { addDays } from "./dashboard-math";
 import type { Actor } from "./auth";
+import { awaitingInvoice } from "./reception-domain";
 
 /**
  * Role dashboards. Each returns only what that role may see:
@@ -51,7 +52,7 @@ export async function receptionHome(actor: Actor) {
     db.appointment.findMany({
       where: {
         status: { in: ["ARRIVED", "COMPLETED"] },
-        invoices: { none: {} },
+        invoices: awaitingInvoice,
         date: { gte: addDays(day, -30), lte: day },
       },
       select: appointmentCard,

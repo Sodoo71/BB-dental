@@ -798,11 +798,16 @@ html[data-theme="dark"] .shell-side ~ .bottom-tab-bar {
   --erp-accent: #a9b5ff;
 }
 .erp-shell.erp-shell .pos-nav-tabs {
+  flex-wrap: nowrap;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 16px;
   background: var(--surface);
 }
 .erp-shell.erp-shell .pos-tab-item {
+  flex: none;
   border-radius: 999px;
   color: var(--muted);
   font-weight: 500;
@@ -839,16 +844,4 @@ html .erp-shell.shell-pill .employee-tab.selected {
   border-color: var(--erp-accent);
   background: transparent;
   color: var(--ink);
-}
-html[data-theme="dark"] .erp-shell .pos-unbilled,
-html[data-theme="dark"] .erp-shell .pos-unbilled button {
-  border-color: var(--line-strong);
-  background: var(--soft-surface);
-  color: var(--ink);
-}
-html[data-theme="dark"] .erp-shell .pos-unbilled :is(h3, strong) {
-  color: var(--ink);
-}
-html[data-theme="dark"] .erp-shell .pos-unbilled span {
-  color: #ff9d78;
 }

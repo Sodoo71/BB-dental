@@ -11,11 +11,12 @@ import {
   type FormEvent,
   type ButtonHTMLAttributes,
 } from "react";
-import { X, Search } from "lucide-react";
+import { X } from "lucide-react";
 import PasswordInput from "../components/password-input";
 import ToothPicker from "../components/tooth-picker";
 import ImageUpload from "../components/image-upload";
 import { ServicePicker } from "./shared/service-picker";
+import { PatientPicker } from "./shared/patient-picker";
 import { money, methodNames, roleNames, statusNames } from "@/lib/domain";
 export type Entity = {
   id: string;
@@ -319,79 +320,6 @@ export function Empty({
 }
 export function Money({ value }: { value: number }) {
   return <span className="money-value">{money(value)}</span>;
-}
-export function PatientPicker({
-  value,
-  onChange,
-  id,
-  required,
-  describedBy,
-  invalid,
-}: {
-  value: string;
-  id: string;
-  required?: boolean;
-  describedBy?: string;
-  invalid?: boolean;
-  onChange: (id: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [items, setItems] = useState<Entity[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(() => {
-      api<{ items: Entity[] }>(
-        `/api/erp/patients?q=${encodeURIComponent(search)}`,
-      )
-        .then((r) => {
-          if (alive) {
-            setItems(r.items);
-            setError("");
-          }
-        })
-        .catch((e) => {
-          if (alive) setError(e.message);
-        });
-    }, 250);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [search]);
-  return (
-    <div className="patient-picker">
-      <div>
-        <Search size={16} />
-        <input
-          placeholder="Нэр, утас, өвчтөний ID…"
-          aria-label="Өвчтөн хайх"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-      <select
-        id={id}
-        required={required}
-        aria-describedby={describedBy}
-        aria-invalid={invalid || undefined}
-        value={value}
-        onInput={(e) => onChange(e.currentTarget.value)}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        <option value="">Өвчтөн сонгох</option>
-        {items.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name} · {p.phone}
-          </option>
-        ))}
-        {value && !items.some((p) => p.id === value) && (
-          <option value={value}>Сонгосон өвчтөн</option>
-        )}
-      </select>
-      {error && <small role="alert">{error}</small>}
-    </div>
-  );
 }
 type FormGuard = { busy: boolean };
 const ModalGuard = createContext<{

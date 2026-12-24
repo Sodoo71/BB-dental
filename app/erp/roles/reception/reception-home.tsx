@@ -18,6 +18,7 @@ import { methodNames, money, statusNames, today } from "@/lib/domain";
 import { api, Feedback, LoadingSkeleton, useResource } from "../../ui";
 import { canVisitSection, useUser } from "../../shell";
 import BottomSheet from "../../shared/bottom-sheet";
+import RowMenu from "../../shared/row-menu";
 import { ChipRow, EmptyState, telHref } from "../../shared/mobile-kit";
 import { ProgressCard, StatTile } from "../../shared/finance-kit";
 import { greeting } from "@/lib/greeting";
@@ -88,6 +89,7 @@ export default function ReceptionHome() {
       (doctor === "all" || a.doctorId === doctor) &&
       (!needle || `${a.patient.name} ${a.patient.phone} ${a.serviceName}`.toLowerCase().includes(needle)),
   );
+  const unpaid = new Set(data.awaitingPayment.map((a) => a.id));
   const completed = data.appointments.filter((a) => a.status === "COMPLETED").length;
 
   return (
@@ -178,7 +180,7 @@ export default function ReceptionHome() {
               <Link href="/erp/payments">Бүгд</Link>
             </header>
             {data.awaitingPayment.length === 0 ? (
-              <EmptyState title="Бүх үзлэг POS-д орсон" />
+              <EmptyState title="Төлбөр хүлээсэн үзлэг алга" />
             ) : (
               <ul className="fx-list">
                 {data.awaitingPayment.slice(0, 5).map((a) => (
@@ -189,8 +191,8 @@ export default function ReceptionHome() {
                         {a.date === data.date ? a.startTime : a.date} · {a.doctor.name}
                       </small>
                     </strong>
-                    <Link className="erp-secondary" href={`/erp/payments?visit=${a.id}&patient=${a.patientId}`} aria-label={`${a.patient.name} — POS-д оруулах`}>
-                      POS-д оруулах
+                    <Link className="erp-secondary" href={`/erp/payments?visit=${a.id}&patient=${a.patientId}`} aria-label={`${a.patient.name} — төлбөр авах`}>
+                      Төлбөр авах
                     </Link>
                   </li>
                 ))}
@@ -314,25 +316,27 @@ export default function ReceptionHome() {
                             Ирсэн
                           </button>
                         )}
-                        {a.status === "PENDING" && (
-                          <button
-                            type="button"
-                            className="erp-secondary"
-                            disabled={busy === a.id}
-                            onClick={() => act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CONFIRMED" }))}
-                          >
-                            Баталгаажуулах
-                          </button>
+                        {unpaid.has(a.id) && (
+                          <Link className="erp-secondary" href={`/erp/payments?visit=${a.id}&patient=${a.patientId}`}>
+                            Төлбөр авах
+                          </Link>
                         )}
                         {open && (
-                          <>
-                            <Link className="erp-secondary" href={`/erp/appointments?reschedule=${a.id}`}>
-                              Засах
-                            </Link>
-                            <button type="button" className="erp-secondary" onClick={() => setCancelling(a)}>
+                          <RowMenu label={a.patient.name}>
+                            {a.status === "PENDING" && (
+                              <button
+                                type="button"
+                                disabled={busy === a.id}
+                                onClick={() => act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CONFIRMED" }))}
+                              >
+                                Баталгаажуулах
+                              </button>
+                            )}
+                            <Link href={`/erp/appointments?reschedule=${a.id}`}>Цаг шилжүүлэх</Link>
+                            <button type="button" onClick={() => setCancelling(a)}>
                               Цуцлах
                             </button>
-                          </>
+                          </RowMenu>
                         )}
                       </td>
                     </tr>

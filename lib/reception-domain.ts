@@ -4,6 +4,11 @@ import {
   invoiceBalance as netBalance,
   invoicePaymentStatus,
 } from "./invoice-math";
+/**
+ * A visit still waits at the POS while it has no finalized invoice. A draft
+ * (e.g. from the doctor's «Төлбөрт илгээх») must not hide it from reception.
+ */
+export const awaitingInvoice = { every: { status: "DRAFT" } } as const;
 export const receptionActionNames: Record<string, string> = {
   CREATE: "Шинэ бүртгэл",
   UPDATE: "Бүртгэл шинэчлэгдсэн",
@@ -32,6 +37,14 @@ export const queueNames: Record<string, string> = {
   IN_PROGRESS: "Эмчлүүлж байна",
   COMPLETED: "Дууссан",
   CANCELLED: "Цуцалсан",
+};
+/** The same statuses worded as the button that moves a patient there. */
+export const queueActionNames: Record<string, string> = {
+  WAITING: "Буцаах",
+  CALLED: "Дуудах",
+  IN_PROGRESS: "Эмчилгээнд оруулах",
+  COMPLETED: "Дуусгах",
+  CANCELLED: "Цуцлах",
 };
 export const queueTransitions: Record<string, readonly string[]> = {
   WAITING: ["CALLED", "CANCELLED"],

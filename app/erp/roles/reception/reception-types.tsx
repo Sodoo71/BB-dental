@@ -4,6 +4,7 @@ export type Invoice = {
   id: string;
   number: string;
   patientId: string;
+  appointmentId?: string | null;
   patient: Entity;
   appointment?: Entity;
   status: string;
@@ -17,6 +18,8 @@ export type Invoice = {
   lastPaymentDate?: string;
   items: {
     id: string;
+    serviceId: string;
+    treatmentId?: string | null;
     description: string;
     quantity: number;
     unitPrice: number;

@@ -1095,18 +1095,6 @@
   margin-top: 25px;
   padding-top: 20px;
 }
-.patient-picker > div {
-  display: flex;
-  align-items: center;
-  color: #a2afba;
-  gap: 8px;
-}
-.patient-picker > div input {
-  margin-bottom: 8px;
-}
-.patient-picker > div > svg {
-  margin-bottom: 8px;
-}
 .appointment-availability {
   padding: 22px 25px 0;
 }
@@ -6091,19 +6079,82 @@ html[data-theme="dark"] .sm-duration input {
   .erp-table td,
   .reception-table tbody td {
     display: grid;
-    grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
-    gap: 12px;
-    align-items: center;
-    padding: 6px 0;
+    grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    justify-items: start;
+    padding: 5px 0;
     border: 0;
+    font-size: 14px;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  /* Every part of the value stays beside the label, not under it. */
+  .erp-table td > *,
+  .reception-table tbody td > * {
+    grid-column: 2;
+  }
+  .erp-table td::before,
+  .reception-table tbody td::before {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .erp-table td:not([data-label]) > *,
+  .reception-table tbody td:not([data-label]) > *,
+  .erp-table td:first-child > *,
+  .reception-table tbody td:first-child > * {
+    grid-column: 1 / -1;
+  }
+  /* The first cell names the record: it is the card's title. */
+  .erp-table td:first-child,
+  .reception-table tbody td:first-child {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 8px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .erp-table td:first-child::before,
+  .reception-table tbody td:first-child::before {
+    content: none !important;
+  }
+  .reception-table tbody td:first-child .reception-link {
+    justify-content: flex-start;
+    min-height: 32px;
+    font-weight: 600;
+  }
+  .reception-table td small {
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  /* Actions use the full width; rows without any leave no empty line. */
+  .reception-table tbody td:has(> .reception-actions),
+  .erp-table td:has(> .row-actions) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    padding-top: 10px;
+  }
+  .reception-table tbody td:has(> .reception-actions)::before,
+  .erp-table td:has(> .row-actions)::before {
+    content: none !important;
+  }
+  .reception-table tbody td > .reception-actions,
+  .erp-table td > .row-actions {
+    grid-column: 1;
+  }
+  .reception-table .reception-actions > :is(button, a) {
+    flex: 1 1 auto;
+  }
+  .reception-table tbody td:has(> :is(.reception-actions, .row-actions):empty),
+  .erp-table td:has(> .row-actions:empty),
+  .reception-table tbody td:empty {
+    display: none;
   }
   .erp-table td::before,
   .reception-table tbody td::before {
     content: attr(data-label);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--erp-muted, #64748b);
   }
   .erp-table td:not([data-label])::before,
@@ -6153,19 +6204,82 @@ html[data-theme="dark"] .sm-duration input {
   .erp-table td,
   .reception-table tbody td {
     display: grid;
-    grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
-    gap: 12px;
-    align-items: center;
-    padding: 6px 0;
+    grid-template-columns: minmax(84px, 32%) minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: baseline;
+    justify-items: start;
+    padding: 5px 0;
     border: 0;
+    font-size: 14px;
     text-align: left;
     overflow-wrap: anywhere;
+  }
+  /* Every part of the value stays beside the label, not under it. */
+  .erp-table td > *,
+  .reception-table tbody td > * {
+    grid-column: 2;
+  }
+  .erp-table td::before,
+  .reception-table tbody td::before {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .erp-table td:not([data-label]) > *,
+  .reception-table tbody td:not([data-label]) > *,
+  .erp-table td:first-child > *,
+  .reception-table tbody td:first-child > * {
+    grid-column: 1 / -1;
+  }
+  /* The first cell names the record: it is the card's title. */
+  .erp-table td:first-child,
+  .reception-table tbody td:first-child {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 8px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .erp-table td:first-child::before,
+  .reception-table tbody td:first-child::before {
+    content: none !important;
+  }
+  .reception-table tbody td:first-child .reception-link {
+    justify-content: flex-start;
+    min-height: 32px;
+    font-weight: 600;
+  }
+  .reception-table td small {
+    margin-top: 2px;
+    font-size: 13px;
+    font-weight: 400;
+  }
+  /* Actions use the full width; rows without any leave no empty line. */
+  .reception-table tbody td:has(> .reception-actions),
+  .erp-table td:has(> .row-actions) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    padding-top: 10px;
+  }
+  .reception-table tbody td:has(> .reception-actions)::before,
+  .erp-table td:has(> .row-actions)::before {
+    content: none !important;
+  }
+  .reception-table tbody td > .reception-actions,
+  .erp-table td > .row-actions {
+    grid-column: 1;
+  }
+  .reception-table .reception-actions > :is(button, a) {
+    flex: 1 1 auto;
+  }
+  .reception-table tbody td:has(> :is(.reception-actions, .row-actions):empty),
+  .erp-table td:has(> .row-actions:empty),
+  .reception-table tbody td:empty {
+    display: none;
   }
   .erp-table td::before,
   .reception-table tbody td::before {
     content: attr(data-label);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--erp-muted, #64748b);
   }
   .erp-table td:not([data-label])::before,

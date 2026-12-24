@@ -3,6 +3,7 @@ import { today } from "./domain";
 import { invoiceBalance } from "./invoice-math";
 import type { Actor } from "./auth";
 import type { BadgeKey } from "./navigation";
+import { awaitingInvoice } from "./reception-domain";
 
 export type NavMode = "admin" | "doctor" | "reception";
 
@@ -39,7 +40,7 @@ export async function navMetrics(user: Actor, mode: NavMode): Promise<Partial<Re
       db.appointment.count({ where: { status: "PENDING", date: { gte: day } } }),
       db.queueEntry.count({ where: { date: day, status: { in: ["WAITING", "CALLED"] } } }),
       db.appointment.count({
-        where: { status: { in: ["ARRIVED", "COMPLETED"] }, invoices: { none: {} }, date: { gte: daysAgo(30), lte: day } },
+        where: { status: { in: ["ARRIVED", "COMPLETED"] }, invoices: awaitingInvoice, date: { gte: daysAgo(30), lte: day } },
       }),
       db.invoice.findMany({
         where: { status: "FINALIZED", dueDate: { lt: day } },

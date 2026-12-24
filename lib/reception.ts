@@ -12,6 +12,7 @@ import { earliestAvailability } from "./availability-suggestions";
 import { apiModules } from "./modules";
 import { receptionHome } from "./role-dashboards";
 import {
+  awaitingInvoice,
   byAllocationIndex,
   invoiceAddItemsSchema,
   collectionSchema,
@@ -703,7 +704,7 @@ export async function receptionData(
         where: {
           ...(patientId ? { patientId: z.string().uuid().parse(patientId) } : {}),
           status: { in: ["ARRIVED", "COMPLETED"] },
-          invoices: { none: {} },
+          invoices: awaitingInvoice,
           date: { gte: daysAgo(30) },
         },
         select: {
@@ -716,6 +717,13 @@ export async function receptionData(
           patient: { select: { name: true, phone: true } },
           doctor: { select: { name: true } },
           service: { select: { id: true, name: true } },
+          // The draft to continue, when the doctor already sent one.
+          invoices: {
+            where: { status: "DRAFT" },
+            select: { id: true },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+          },
         },
         orderBy: [{ date: "desc" }, { startTime: "desc" }],
         take: 50,

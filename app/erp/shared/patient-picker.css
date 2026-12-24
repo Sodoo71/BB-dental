@@ -1,0 +1,246 @@
+/* Patient search used by every staff form. Inherits the shell tokens. */
+.pp {
+  position: relative;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 15px;
+}
+.pp [hidden] {
+  display: none;
+}
+.pp-required {
+  position: absolute !important;
+  bottom: 0;
+  left: 24px;
+  width: 1px !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+.pp-search {
+  display: grid;
+  gap: 8px;
+}
+.pp-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+.pp-input:focus-within {
+  border-color: var(--erp-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--erp-accent) 22%, transparent);
+}
+.pp.is-invalid .pp-input {
+  border-color: #b3261e;
+}
+.erp-shell.erp-shell.erp-shell .pp-input.pp-input input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  min-height: 46px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.pp-input button,
+.pp-create-head button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.pp [role="listbox"] {
+  max-height: 288px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  list-style: none;
+}
+.pp [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pp [role="option"][aria-selected="true"] {
+  background: var(--soft-surface);
+}
+.pp [role="option"] strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pp [role="option"] span {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pp-status:empty {
+  display: none;
+}
+.pp-status,
+.pp-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pp-error {
+  color: #b3261e;
+}
+html[data-theme="dark"] .pp-error {
+  color: #ff9b92;
+}
+.pp-error button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pp-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pp-new:hover {
+  background: var(--soft-surface);
+}
+.pp-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft-surface);
+}
+.pp-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--brand-surface);
+  color: var(--erp-accent);
+}
+.pp-chosen > div {
+  flex: 1;
+  min-width: 0;
+}
+.pp-chosen strong {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pp-chosen small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pp-chosen small.pp-alert {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #b3261e;
+  font-weight: 600;
+}
+html[data-theme="dark"] .pp-chosen small.pp-alert {
+  color: #ff9b92;
+}
+.pp-change {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pp-create {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.pp-create-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px -8px -8px 0;
+}
+.pp-create label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.erp-shell.erp-shell .pp-create label input {
+  width: 100%;
+  max-width: none;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.pp-create > .erp-primary {
+  min-height: 48px;
+}
+.pp-create > small {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (min-width: 560px) {
+  .pp-create {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pp-create > :not(label) {
+    grid-column: 1 / -1;
+  }
+}
