@@ -1,0 +1,197 @@
+/* Task windows (booking, walk-in, checkout): full-width fields, chips for
+   short choices and one footer that stays in reach. */
+.wf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-width: 0;
+  color: var(--ink);
+}
+.wf > section,
+.wf-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.wf :is(label, .wf-label) {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.wf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.erp-shell.erp-shell .wf :is(input[type="date"], input[type="time"], input[type="number"], input[type="text"], select, textarea) {
+  width: 100%;
+  max-width: none;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.erp-shell.erp-shell .wf .wf-row input[type="date"] {
+  width: auto;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 14px;
+}
+.wf .chip-row {
+  flex-wrap: wrap;
+}
+.wf .wf-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 400;
+}
+.wf-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--erp-accent);
+}
+.wf-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.wf-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft-surface);
+}
+.wf-empty p {
+  margin: 0;
+  font-size: 14px;
+}
+.wf-more > summary {
+  min-height: 44px;
+  padding: 11px 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wf-more[open] > :not(summary) {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.wf-choices {
+  display: grid;
+  gap: 10px;
+}
+.wf-choices button {
+  display: grid;
+  gap: 4px;
+  min-height: 72px;
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.wf-choices button:hover:not(:disabled) {
+  border-color: var(--erp-accent);
+  background: var(--soft-surface);
+}
+.wf-choices button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.wf-choices strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.wf-choices small {
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (min-width: 620px) {
+  .wf-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.wf-footer {
+  position: sticky;
+  bottom: -16px; /* the sheet's own padding */
+  z-index: 3;
+  display: grid;
+  gap: 10px;
+  margin: 0 -16px -16px;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.modal-body > .wf > .wf-footer {
+  bottom: calc(-1 * var(--dialog-padding));
+  margin: 0 calc(-1 * var(--dialog-padding)) calc(-1 * var(--dialog-padding));
+  padding-inline: var(--dialog-padding);
+}
+.wf-footer > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.wf-footer button {
+  min-height: 48px;
+}
+@media (max-width: 767px) {
+  .wf-footer .erp-primary {
+    flex: 1;
+  }
+}
+
+/* Generated forms (EntityForm) keep their buttons in reach the same way. */
+.erp-modal .modal-body > .entity-form > .form-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--dialog-padding));
+  z-index: 3;
+  margin: 20px calc(-1 * var(--dialog-padding)) calc(-1 * var(--dialog-padding));
+  padding: 14px var(--dialog-padding) calc(14px + env(safe-area-inset-bottom));
+  border-color: var(--line);
+  background: var(--surface);
+}
+@media (max-width: 767px) {
+  .erp-modal .modal-header {
+    padding-block: 8px;
+  }
+  .erp-modal .form-footer .erp-primary {
+    flex: 1;
+  }
+  .treatment-templates-bar .templates-buttons {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -14px;
+    padding-inline: 14px;
+  }
+  .treatment-templates-bar .template-btn {
+    flex: none;
+  }
+}
+
+.treat-finish {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}

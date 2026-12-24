@@ -58,7 +58,9 @@ export const MODULES: readonly ModuleDef[] = [
     description: "Эмч нарын цагийн хуанли, ачаалал.",
     defaultRoles: ["ADMIN", "DOCTOR"],
     sections: ["calendar"],
-    erp: ["roster", "availability"],
+    // Doctors see, confirm, finish, cancel and move their own appointments here;
+    // the handlers keep every read and write scoped to that doctor.
+    erp: ["roster", "availability", "appointments", "reschedule"],
     reception: [],
   },
   {

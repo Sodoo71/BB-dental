@@ -12,7 +12,7 @@ import { useUser } from "../shell";
 import BottomSheet from "./bottom-sheet";
 import CalendarFrame, { monthDays, rangeFor, type CalendarMode } from "./calendar-frame";
 import { AppointmentForm } from "./appointment-form";
-import { ReceptionAppointmentForm, WalkInQuickSlot } from "../roles/reception/appointment-forms";
+import { WalkInForm } from "../roles/reception/appointment-forms";
 import { ChipRow, EmptyState, addDays, telHref } from "./mobile-kit";
 
 type Appointment = Entity & {
@@ -496,16 +496,13 @@ export default function BookingCalendar() {
       </BottomSheet>
 
       <BottomSheet open={sheet?.kind === "create"} title="Шинэ цаг" size="full" onClose={() => setSheet(null)}>
-        {sheet?.kind === "create" && options.data &&
-          (user.role === "RECEPTION" ? (
-            <ReceptionAppointmentForm options={{ services: options.data.services, doctors: options.data.doctors }} initial={sheet.initial} onCancel={() => setSheet(null)} onSaved={done} />
-          ) : (
+        {sheet?.kind === "create" && options.data && (
             <AppointmentForm options={{ services: options.data.services, doctors: options.data.doctors }} initial={sheet.initial} onCancel={() => setSheet(null)} onSaved={done} />
-          ))}
+          )}
       </BottomSheet>
 
       <BottomSheet open={sheet?.kind === "walkin"} title="Шуурхай цаг" size="full" onClose={() => setSheet(null)}>
-        {sheet?.kind === "walkin" && <WalkInQuickSlot doctors={options.data?.doctors ?? []} onSaved={done} />}
+        {sheet?.kind === "walkin" && <WalkInForm doctors={options.data?.doctors ?? []} onCancel={() => setSheet(null)} onSaved={done} />}
       </BottomSheet>
     </CalendarFrame>
   );

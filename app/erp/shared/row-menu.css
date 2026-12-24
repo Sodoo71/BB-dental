@@ -1,0 +1,76 @@
+.row-menu {
+  position: relative;
+  display: inline-block;
+}
+.row-menu > summary {
+  display: grid !important;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  color: var(--muted);
+  list-style: none;
+  cursor: pointer;
+}
+.row-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.row-menu > summary:hover,
+.row-menu[open] > summary {
+  background: var(--soft-surface);
+  color: var(--ink);
+}
+.row-menu > div {
+  position: absolute;
+  z-index: 25;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 210px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+.erp-shell.erp-shell .row-menu > div :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.erp-shell.erp-shell .row-menu > div :is(button, a):hover {
+  background: var(--soft-surface);
+}
+.erp-shell.erp-shell .row-menu > div .danger-link {
+  color: #b3261e;
+}
+html[data-theme="dark"] .erp-shell.erp-shell .row-menu > div .danger-link {
+  color: #ff9b92;
+}
+/* In a phone card the main action fills the row, so the menu sits (and opens)
+   at the right edge. */
+@media (max-width: 767px) {
+  :is(.fx-actions, .reception-actions):has(> .row-menu) {
+    display: flex;
+    width: 100%;
+  }
+  .erp-shell.erp-shell :is(.fx-actions, .reception-actions) > :is(button, a):not(:last-child) {
+    flex: 1;
+    justify-content: center;
+  }
+  :is(.fx-actions, .reception-actions) > .row-menu {
+    margin-left: auto;
+  }
+}

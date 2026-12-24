@@ -94,7 +94,28 @@ export default function Profile() {
         ]
       : []),
   ];
-  if (!allowed) return <p className="erp-alert">Энэ хэсэгт хандах эрхгүй.</p>;
+  if (!allowed)
+    return (
+      <div className="profile-page">
+        <div className="workspace-heading">
+          <div>
+            <h1>Миний профайл</h1>
+            <p>Мэдээллээ өөрчлүүлэх бол админд хандана уу.</p>
+          </div>
+        </div>
+        <aside className="erp-panel profile-summary profile-readonly">
+          <span className="profile-avatar">
+            <UserRound size={36} aria-hidden="true" />
+          </span>
+          <h2>{actor.name}</h2>
+          <span className="profile-role">
+            <ShieldCheck size={15} aria-hidden="true" />
+            {roleNames[realRole]}
+          </span>
+          <p>{actor.phone}</p>
+        </aside>
+      </div>
+    );
   return (
     <div className="profile-page">
       <div className="workspace-heading">

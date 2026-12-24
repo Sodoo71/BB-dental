@@ -30,6 +30,7 @@ function WorkspaceSection({ module }: { module: string }) {
   // covering reception (reception mode, or opening those pages directly).
   const frontDeskOnly = ["visits", "transactions", "receivables", "notifications"];
   if (user.role === "RECEPTION" && module === "dashboard") return <ReceptionHome />;
+  if (module === "profile") return <Profile />;
   // Two calendars: bookings (who booked when) and work schedule (who works when).
   if (module === "calendar" || (module === "appointments" && user.role === "RECEPTION"))
     return <Suspense fallback={<BrandLoader />}><BookingCalendar /></Suspense>;
@@ -38,7 +39,6 @@ function WorkspaceSection({ module }: { module: string }) {
   if (user.role === "RECEPTION" || frontDeskOnly.includes(module))
     return <Suspense fallback={<BrandLoader />}><ReceptionWorkspace module={module} /></Suspense>;
   if (user.role === "DOCTOR" && module === "dashboard") return <DoctorHome />;
-  if (module === "profile") return <Profile />;
   if (module === "users") return <Employees />;
   if (module === "settings") return <SettingsPanel />;
   return (

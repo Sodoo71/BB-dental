@@ -5,8 +5,12 @@ import Link from "next/link";
 import { AlertTriangle, CalendarPlus, Clock, FileText, Stethoscope, Users } from "lucide-react";
 import { statusNames, today } from "@/lib/domain";
 import { leaveKindNames, leaveStatusNames } from "@/lib/work-schedule";
-import { api, Feedback, LoadingSkeleton, useResource } from "../../ui";
+import { api, Feedback, LoadingSkeleton, Modal, useResource } from "../../ui";
 import { useUser } from "../../shell";
+import BottomSheet from "../../shared/bottom-sheet";
+import { TreatmentFormModal } from "../../shared/treatment-form";
+import type { Options } from "../../shared/workspace-config";
+import "../../shared/work-form.css";
 import {
   CardList,
   DashSection,
@@ -40,7 +44,14 @@ type Home = {
   monthSeen: number;
 };
 
+const DONE = "Үзлэг дууслаа. Төлбөр ресепшний жагсаалтад орлоо.";
 const WEEKDAYS = ["Ня", "Да", "Мя", "Лх", "Пү", "Ба", "Бя"];
+
+/** The booked service, when there is one, starts the treatment form. */
+function bookedService(options: Options, name: string) {
+  const service = options.services.find((s) => s.name === name);
+  return service ? { serviceId: service.id, amount: service.price || 0 } : {};
+}
 
 /**
  * Doctor dashboard (mobile-first). Own appointments and patients only; the
@@ -53,6 +64,11 @@ export default function DoctorHome() {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [actionError, setActionError] = useState("");
+  const options = useResource<Options>("/api/erp/options");
+  const [treating, setTreating] = useState<PatientCard | null>(null);
+  const [finish, setFinish] = useState(true);
+  const [cancelling, setCancelling] = useState<Home["pending"][number] | null>(null);
+  const [reason, setReason] = useState("");
 
   async function act(id: string, run: () => Promise<unknown>, done?: string) {
     setBusy(id);
@@ -124,25 +140,22 @@ export default function DoctorHome() {
             <Link className="erp-secondary" href={`/erp/patients?patient=${current.patient.id}`}>
               <FileText size={16} aria-hidden="true" /> Карт нээх
             </Link>
-            <Link
-              className="erp-secondary"
-              href={`/erp/treatments?new=1&patient=${current.patient.id}&appointment=${current.id}`}
-            >
+            <button type="button" className="erp-primary" disabled={!options.data} onClick={() => { setMessage(""); setFinish(true); setTreating(current); }}>
               <Stethoscope size={16} aria-hidden="true" /> Эмчилгээ бүртгэх
-            </Link>
+            </button>
             <button
               type="button"
-              className="erp-primary"
+              className="erp-secondary"
               disabled={busy === current.id || !["ARRIVED", "CONFIRMED"].includes(current.status)}
               onClick={() =>
                 act(
                   current.id,
                   () => api(`/api/erp/appointments/${current.id}`, "PATCH", { status: "COMPLETED" }),
-                  "Үзлэг дууслаа. Ресепшн төлбөрийг POS дээр авна.",
+                  DONE,
                 )
               }
             >
-              Үзлэг дуусгах
+              Эмчилгээгүй дуусгах
             </button>
           </div>
           <details>
@@ -265,7 +278,7 @@ export default function DoctorHome() {
                         type="button"
                         className="erp-secondary"
                         disabled={busy === a.id}
-                        onClick={() => act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CANCELLED" }), "Цаг цуцлагдлаа.")}
+                        onClick={() => { setReason(""); setCancelling(a); }}
                       >
                         Цуцлах
                       </button>
@@ -324,6 +337,74 @@ export default function DoctorHome() {
           <KpiCard label="Энэ сард үзсэн өвчтөн" value={data.monthSeen} />
         </div>
       </div>
+      {treating && options.data && (
+        <Modal title={`Эмчилгээ · ${treating.patient.name}`} onClose={() => setTreating(null)}>
+          {treating.patient.alerts.map((a) => (
+            <span key={a} className="alert-chip">
+              <AlertTriangle size={13} aria-hidden="true" /> {a}
+            </span>
+          ))}
+          <label className="treat-finish">
+            <input type="checkbox" checked={finish} onChange={(e) => setFinish(e.target.checked)} />
+            Энэ эмчилгээгээр үзлэг дуусна
+          </label>
+          <TreatmentFormModal
+            options={options.data}
+            doctorId={user.doctorId}
+            known={["patientId", "doctorId", "date"]}
+            initial={{
+              patientId: treating.patient.id,
+              doctorId: user.doctorId,
+              appointmentId: treating.id,
+              date: treating.date,
+              ...bookedService(options.data, treating.serviceName),
+            }}
+            submitLabel={finish ? "Хадгалаад үзлэг дуусгах" : "Хадгалах"}
+            onCancel={() => setTreating(null)}
+            onSaved={async () => {
+              const visit = treating;
+              setTreating(null);
+              if (finish)
+                await act(visit.id, () => api(`/api/erp/appointments/${visit.id}`, "PATCH", { status: "COMPLETED" }), DONE);
+              else setMessage("Эмчилгээ хадгалагдлаа. Дараагийн эмчилгээгээ нэмж болно.");
+            }}
+          />
+        </Modal>
+      )}
+      <BottomSheet
+        open={Boolean(cancelling)}
+        title="Цаг цуцлах"
+        onClose={() => setCancelling(null)}
+        footer={
+          <>
+            <button type="button" className="erp-secondary" onClick={() => setCancelling(null)}>
+              Болих
+            </button>
+            <button
+              type="button"
+              className="erp-primary"
+              disabled={!cancelling || busy === cancelling.id || reason.trim().length < 3}
+              onClick={() => {
+                const a = cancelling!;
+                setCancelling(null);
+                void act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CANCELLED", note: reason.trim() }), "Цаг цуцлагдлаа.");
+              }}
+            >
+              Цаг цуцлах
+            </button>
+          </>
+        }
+      >
+        <div className="wf">
+          <p className="wf-hint">
+            {cancelling?.patient.name} · {cancelling?.date} {cancelling?.startTime}. Цуцалсан цагийг буцаах боломжгүй.
+          </p>
+          <section>
+            <label htmlFor="doctor-cancel-reason">Шалтгаан</label>
+            <textarea id="doctor-cancel-reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </section>
+        </div>
+      </BottomSheet>
     </div>
   );
 }

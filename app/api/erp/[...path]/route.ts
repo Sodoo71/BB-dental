@@ -1588,13 +1588,11 @@ export async function POST(req: Request, ctx: Ctx) {
         if (
           !a ||
           a.patientId !== data.patientId ||
-          a.doctorId !== data.doctorId ||
-          a.serviceId !== data.serviceId
+          a.doctorId !== data.doctorId
         )
-          throw new ApiError(
-            400,
-            "Захиалга, өвчтөн, эмч, үйлчилгээ зөрж байна.",
-          );
+          throw new ApiError(400, "Захиалга, өвчтөн, эмч зөрж байна.");
+        // The service may differ: general bookings have none, and the doctor
+        // records what was actually performed.
       }
       result = await db.treatment.create({ data });
       void autoConsumeTreatmentBOM(result.id, data.serviceId, user.id);
@@ -1879,6 +1877,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
             throw new ApiError(409, "Цаг давхцсан эсвэл өнгөрсөн байна.");
         }
         await tx.appointment.update({ where: { id }, data });
+        // Leave the waiting queue together with the visit.
+        if (data.status !== a.status && ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(data.status))
+          await tx.queueEntry.updateMany({
+            where: { appointmentId: id, status: { in: ["WAITING", "CALLED", "IN_PROGRESS"] } },
+            data:
+              data.status === "COMPLETED"
+                ? { status: "COMPLETED", completedAt: new Date() }
+                : { status: "CANCELLED" },
+          });
         return a;
       }).then(async (before) => {
         // Tell the doctor when someone else cancels their appointment.

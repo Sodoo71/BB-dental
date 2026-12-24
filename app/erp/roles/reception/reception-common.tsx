@@ -7,7 +7,7 @@ export const labels: Record<string, string> = {
   appointments: "Цаг захиалга",
   visits: "Өнөөдрийн өвчтөнүүд",
   queue: "Өдрийн дараалал",
-  payments: "Нэгдсэн POS & Касс",
+  payments: "Төлбөр авах",
   transactions: "Төлбөрийн түүх",
   receivables: "Төлөгдөөгүй авлага",
   notifications: "Мэдэгдлүүд",
@@ -26,7 +26,7 @@ export const descriptions: Record<string, string> = {
   queue:
     "Ирсэн өвчтөнийг дараалалд оруулж, эмчид дамжуулан явцыг шинэчилнэ.",
   payments:
-    "Нэхэмжлэх, төлбөр, кассын ээлж болон төлөгдөөгүй авлагыг нэг дор хөтөлнө.",
+    "Үйлчилгээгээ шалгаад төлбөрөө нэг дор авна.",
   transactions:
     "Хүлээн авсан төлбөрийн гүйлгээ, төлбөрийн хэлбэр болон баримтыг шалгана.",
   receivables:

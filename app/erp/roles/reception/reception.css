@@ -144,24 +144,6 @@
   text-align: left;
   font: inherit;
 }
-.reception-menu summary {
-  cursor: pointer;
-  padding: 8px;
-  white-space: nowrap;
-}
-.reception-menu > div {
-  display: grid;
-  gap: 6px;
-  min-width: 150px;
-}
-.reception-menu button {
-  padding: 8px;
-  border: 1px solid var(--erp-border);
-  background: var(--surface);
-  color: var(--erp-text);
-  border-radius: 6px;
-  cursor: pointer;
-}
 .reception-status {
   display: inline-block;
   padding: 5px 9px;
@@ -305,36 +287,15 @@
   outline: 2px solid #0d9488;
   outline-offset: 2px;
 }
-@media(max-width:600px) { .reception-table table { min-width:640px; } }
 
 /* Operational workspace and checkout share the existing theme tokens. */
 .reception-workspace { min-width: 0; }
-.reception-pos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 20px; align-items: start; }
-.reception-pos > *, .checkout-allocation > *, .checkout-summary > div > * { min-width: 0; }
-.checkout-patient > label { display: block; margin: 12px 0 8px; }
-.checkout-patient-info { padding: 16px 0; border-bottom: 1px solid var(--erp-border); }
-.checkout-patient-info p, .checkout-hint { color: var(--erp-muted); font-size: 13px; line-height: 1.6; }
-.checkout-invoices { display: grid; gap: 10px; margin: 16px 0; }
-.reception-workspace button.checkout-invoice { display: grid; justify-content: stretch; text-align: left; padding: 16px; gap: 9px; width: 100%; border: 1px solid var(--erp-border); background: var(--surface); color: var(--erp-text); border-radius: 10px; cursor: pointer; }
-.checkout-invoice.selected { border-color: var(--reception-accent) !important; background: color-mix(in srgb, var(--reception-accent) 8%, var(--surface)) !important; box-shadow: inset 3px 0 var(--reception-accent); }
-.checkout-invoice small { color: var(--erp-muted); }
 .checkout-summary { display: grid; gap: 0; margin: 16px 0; }
 .checkout-summary > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: baseline; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--erp-border); font-size: 13px; }
 .checkout-summary dt { color: var(--erp-muted); }
 .checkout-summary dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .checkout-summary .checkout-total { font-size: 19px; font-weight: 700; padding: 16px 0; }
 .checkout-total dt { color: var(--erp-text); }
-.checkout-form { margin-top: 20px; }
-.checkout-form h3, .checkout-confirmation h4 { margin: 0; }
-.checkout-form fieldset.checkout-allocations { display: grid; gap: 16px; padding: 0; border: 0; min-width: 0; }
-.checkout-allocations legend { font-size: 12px; color: var(--erp-muted); margin-bottom: 12px; }
-.checkout-allocation { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--erp-border); }
-.checkout-reference, .checkout-method-description { grid-column: 1 / -1; }
-.checkout-allocation input, .checkout-allocation select { width: 100%; }
-.checkout-method-description { margin: 0; font-size: 12px; color: var(--erp-muted); }
-.checkout-confirmation { background: var(--erp-bg, var(--surface)); padding: 16px; border-radius: 10px; }
-.checkout-confirmation > strong { display: block; margin-top: 12px; }
-.checkout-submit { width: 100%; min-height: 48px; }
 .checkout-empty { display: grid; justify-items: center; text-align: center; gap: 12px; padding: 32px 12px; color: var(--erp-muted); }
 .checkout-empty h2, .checkout-empty p { margin: 0; }
 .checkout-receipt { display: grid; gap: 20px; }
@@ -356,12 +317,8 @@
 .reception-workspace :is(button,a,input,select,summary):focus-visible { outline: 2px solid var(--erp-primary); outline-offset: 3px; }
 .reception-workspace button, .reception-workspace summary { min-height: 44px; }
 .reception-workspace .reception-link { min-height: 32px; }
-@media (max-width: 1050px) {
-  .reception-pos { grid-template-columns: minmax(0,1fr); }
-}
 @media (max-width: 700px) {
   .dashboard-operations { grid-template-columns: minmax(0,1fr); }
-  .checkout-allocation { grid-template-columns: minmax(0,1fr); }
   .operational-row { align-items: start; flex-wrap: wrap; }
   .checkout-summary .checkout-total { font-size: 17px; }
   .reception-quick-actions > * { flex: 1 1 160px; min-height: 44px; }
@@ -384,55 +341,7 @@
 .reception-cash-shell[open] > summary::after { content: "▴"; }
 .reception-cash-shell > .reception-panel { border: 0; border-top: 1px solid var(--erp-border); }
 
-/* POS: visits without services, fast service picker */
-.pos-unbilled {
-  margin-bottom: 16px;
-  padding: 12px;
-  border-radius: 12px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-}
-.pos-unbilled h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-}
-.pos-unbilled ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.pos-unbilled button {
-  width: 100%;
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  text-align: left;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid #fed7aa;
-  background: #fff;
-  cursor: pointer;
-}
-.pos-unbilled button small {
-  grid-column: 1;
-  color: #64748b;
-}
-.pos-unbilled button span {
-  grid-row: 1 / 3;
-  grid-column: 2;
-  align-self: center;
-  font-weight: 600;
-  color: #9a3412;
-}
-.pos-visit-invoice {
-  display: block;
-  width: 100%;
-  margin-bottom: 8px;
-  min-height: 44px;
-}
+/* Service picker of the checkout */
 .service-picker {
   display: grid;
   gap: 10px;
@@ -448,7 +357,7 @@
 .service-picker-recent > span {
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: var(--muted);
 }
 .service-chip {
   display: inline-flex;
@@ -458,7 +367,8 @@
   padding: 4px 12px;
   border-radius: 999px;
   border: 1px solid var(--erp-border, #d6dde1);
-  background: #fff;
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -472,16 +382,6 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-}
-.service-picker-qty {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-}
-.service-picker-qty input {
-  width: 72px;
-  min-height: 44px;
 }
 .service-picker-list {
   list-style: none;
@@ -518,7 +418,7 @@
   display: block;
 }
 .service-picker-list small {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 .service-picker-price {
@@ -528,38 +428,67 @@
 .service-picker-empty,
 .service-picker-more {
   padding: 12px;
-  color: #64748b;
+  color: var(--muted);
   font-size: 13px;
 }
 
-.walkin-quick {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-.walkin-quick h3 {
-  margin: 0;
-}
-.walkin-quick-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 10px;
-}
-.walkin-quick-fields select {
-  width: 100%;
-  min-height: 44px;
-}
-.walkin-slot {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--brand-surface, #e8f4f2);
-}
-.walkin-or {
-  margin: 0;
-  color: #64748b;
-  font-size: 13px;
-}
 .danger-link {
   color: #b91c1c;
+}
+
+/* Checkout service picker: results appear while searching or browsing. */
+.service-picker-all {
+  justify-self: start;
+}
+.erp-shell.erp-shell .service-picker .services-search input {
+  width: 100%;
+  max-width: none;
+  min-height: 48px;
+  padding-left: 42px;
+}
+.service-picker .services-search {
+  position: relative;
+  flex: 1;
+}
+.service-picker .services-search svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.invoice-pay {
+  width: 100%;
+  min-height: 50px;
+  margin-top: 16px;
+}
+.profile-readonly {
+  max-width: 420px;
+}
+.reception-filters > label > :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+}
+.reception-filters > label:has(> input[type="checkbox"]) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .reception-filters > label:first-child:has(> input:not([type="date"])),
+  .reception-filters > button {
+    flex: 1 1 100%;
+  }
+  .service-picker-recent {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .service-picker-recent > * {
+    flex: none;
+  }
 }

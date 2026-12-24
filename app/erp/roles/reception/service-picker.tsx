@@ -6,8 +6,8 @@ import { money } from "@/lib/domain";
 import { useResource, type Entity } from "../../ui";
 
 /**
- * Fast service picker for the POS: search, category chips and the services
- * billed most often in the last 30 days. Prices are shown for reference; the
+ * Fast service picker for the POS: search, the services billed most often in
+ * the last 30 days, and the whole list by category on demand. Prices are shown for reference; the
  * server prices every line from the database.
  */
 export default function ServicePicker({
@@ -21,7 +21,7 @@ export default function ServicePicker({
 }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [quantity, setQuantity] = useState(1);
+  const [browsing, setBrowsing] = useState(false);
   const recent = useResource<{ serviceIds: string[] }>(
     "/api/reception/recent-services",
   );
@@ -32,23 +32,23 @@ export default function ServicePicker({
   const filtered = services.filter(
     (s) =>
       (!category || (s.category || "Бусад") === category) &&
-      (!q ||
-        `${s.name} ${s.category || ""}`.toLocaleLowerCase().includes(q)),
+      (!q || `${s.name} ${s.category || ""}`.toLocaleLowerCase().includes(q)),
   );
   const recentServices = (recent.data?.serviceIds ?? [])
     .map((id) => services.find((s) => s.id === id))
-    .filter((s): s is Entity => Boolean(s));
+    .filter((s): s is Entity => Boolean(s))
+    .slice(0, 5);
 
   function add(service: Entity) {
-    onAdd(service, quantity);
-    setQuantity(1);
+    onAdd(service, 1);
+    setSearch("");
   }
 
   return (
     <div className="service-picker">
       {recentServices.length > 0 && !q && !category && (
         <div className="service-picker-recent">
-          <span>Сүүлд ашигласан:</span>
+          <span>Түгээмэл</span>
           {recentServices.map((s) => (
             <button
               type="button"
@@ -68,71 +68,89 @@ export default function ServicePicker({
           <input
             type="search"
             aria-label="Үйлчилгээ хайх"
-            placeholder="Үйлчилгээ хайх…"
+            placeholder="Үйлчилгээ нэмэх: нэрээр хайх"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <label className="service-picker-qty">
-          Тоо
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={quantity}
-            onChange={(e) =>
-              setQuantity(Math.min(100, Math.max(1, Number(e.target.value) || 1)))
-            }
-          />
-        </label>
       </div>
-      <div className="service-picker-categories" role="group" aria-label="Ангилал">
+      {!q && (
         <button
           type="button"
-          className={`service-chip ${!category ? "is-active" : ""}`}
-          aria-pressed={!category}
-          onClick={() => setCategory("")}
+          className="co-link service-picker-all"
+          aria-expanded={browsing}
+          onClick={() => {
+            setBrowsing(!browsing);
+            setCategory("");
+          }}
         >
-          Бүгд
+          {browsing
+            ? "Жагсаалт хаах"
+            : `Бүх үйлчилгээ харах (${services.length})`}
         </button>
-        {categories.map((c) => (
-          <button
-            type="button"
-            key={c}
-            className={`service-chip ${category === c ? "is-active" : ""}`}
-            aria-pressed={category === c}
-            onClick={() => setCategory(category === c ? "" : c)}
+      )}
+      {(q || browsing) && (
+        <>
+          <div
+            className="service-picker-categories"
+            role="group"
+            aria-label="Ангилал"
           >
-            {c}
-          </button>
-        ))}
-      </div>
-      <ul className="service-picker-list" aria-label="Үйлчилгээний жагсаалт">
-        {filtered.slice(0, 40).map((s) => (
-          <li key={s.id}>
             <button
               type="button"
-              disabled={disabled}
-              onClick={() => add(s)}
-              aria-label={`${s.name} нэмэх · ${money(s.price || 0)}`}
+              className={`service-chip ${!category ? "is-active" : ""}`}
+              aria-pressed={!category}
+              onClick={() => setCategory("")}
             >
-              <span>
-                <strong>{s.name}</strong>
-                <small>{s.category}</small>
-              </span>
-              <span className="service-picker-price">{money(s.price || 0)}</span>
-              <Plus size={16} aria-hidden="true" />
+              Бүгд
             </button>
-          </li>
-        ))}
-        {filtered.length === 0 && (
-          <li className="service-picker-empty">Тохирох үйлчилгээ олдсонгүй.</li>
-        )}
-      </ul>
-      {filtered.length > 40 && (
-        <p className="service-picker-more">
-          {filtered.length - 40} илүү үр дүн — хайлтаа нарийсгана уу.
-        </p>
+            {categories.map((c) => (
+              <button
+                type="button"
+                key={c}
+                className={`service-chip ${category === c ? "is-active" : ""}`}
+                aria-pressed={category === c}
+                onClick={() => setCategory(category === c ? "" : c)}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <ul
+            className="service-picker-list"
+            aria-label="Үйлчилгээний жагсаалт"
+          >
+            {filtered.slice(0, 40).map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => add(s)}
+                  aria-label={`${s.name} нэмэх · ${money(s.price || 0)}`}
+                >
+                  <span>
+                    <strong>{s.name}</strong>
+                    <small>{s.category}</small>
+                  </span>
+                  <span className="service-picker-price">
+                    {money(s.price || 0)}
+                  </span>
+                  <Plus size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+            {filtered.length === 0 && (
+              <li className="service-picker-empty">
+                Тохирох үйлчилгээ олдсонгүй.
+              </li>
+            )}
+          </ul>
+          {filtered.length > 40 && (
+            <p className="service-picker-more">
+              {filtered.length - 40} илүү үр дүн — хайлтаа нарийсгана уу.
+            </p>
+          )}
+        </>
       )}
     </div>
   );

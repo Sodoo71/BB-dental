@@ -3,26 +3,74 @@ import "./reception.css";
 import { serviceLabel } from "@/lib/booking-rules";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Plus, RefreshCw, CalendarDays, Users, CreditCard, CheckCircle } from "lucide-react";
-import { api, Badge, Empty, EntityForm, Feedback, LoadingSkeleton, Modal, Pagination, useResource, type Entity } from "../../ui";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  Plus,
+  RefreshCw,
+  CalendarDays,
+  Users,
+  CreditCard,
+  CheckCircle,
+} from "lucide-react";
+import {
+  api,
+  Badge,
+  Empty,
+  EntityForm,
+  Feedback,
+  LoadingSkeleton,
+  Modal,
+  Pagination,
+  useResource,
+  type Entity,
+} from "../../ui";
 import { CalendarView } from "../../shared/calendar-view";
-import ReceptionPOS, { Receipt } from "./reception-pos";
+import ReceptionPOS from "./reception-pos";
+import { Receipt } from "./receipt";
+import { AppointmentForm } from "../../shared/appointment-form";
+import RowMenu from "../../shared/row-menu";
 import type { PaymentOption } from "../admin/payment-method-settings";
 import { patientFields } from "../../shared/patient-fields";
-import { clinicTimestamp, methodNames, money, statusNames, today } from "@/lib/domain";
-import { queueNames, queueTransitions } from "@/lib/reception-domain";
-import { ReceptionAppointmentForm, WalkInQuickSlot } from "./appointment-forms";
+import {
+  clinicTimestamp,
+  methodNames,
+  money,
+  statusNames,
+  today,
+} from "@/lib/domain";
+import {
+  queueActionNames,
+  queueNames,
+  queueTransitions,
+} from "@/lib/reception-domain";
+import { WalkInForm } from "./appointment-forms";
 import { CashPanel } from "./cash-panel";
 import { DashboardOperations } from "./dashboard-operations";
-import { InvoiceForm, InvoiceDetail } from "./invoices";
+import { InvoiceDetail } from "./invoices";
 import { Notifications } from "./notifications";
 import { PatientProfile } from "./patient-profile";
-import { labels, descriptions, amountField, reasonField, Table, shiftDay, shiftCalendar, WaitingTime } from "./reception-common";
+import {
+  labels,
+  descriptions,
+  amountField,
+  reasonField,
+  Table,
+  shiftDay,
+  shiftCalendar,
+  WaitingTime,
+} from "./reception-common";
 import { ReceptionReport } from "./reception-report";
-import { type Invoice, type Transaction, type Queue, type Session, type Report, type Options } from "./reception-types";
+import {
+  type Invoice,
+  type Transaction,
+  type Queue,
+  type Session,
+  type Report,
+  type Options,
+} from "./reception-types";
 export default function ReceptionWorkspace({ module }: { module: string }) {
   const params = useSearchParams();
+  const router = useRouter();
   const [version, setVersion] = useState(0);
   const [search, setSearch] = useState(params.get("q") || "");
   const [date, setDate] = useState(today());
@@ -42,7 +90,8 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
     initial?: Record<string, unknown>;
   } | null>(() => {
     const kind = params.get("new");
-    const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined);
+    const uuid = (v: string | null) =>
+      v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined;
     if (kind === "walkin") return { kind: "walk-in" };
     if (kind === "appointment") return { kind: "appointment", initial: {} };
     if (kind === "repeat")
@@ -66,7 +115,11 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
   const [rescheduleOpened, setRescheduleOpened] = useState(false);
   if (rescheduleItem.data && !rescheduleOpened) {
     setRescheduleOpened(true);
-    setModal({ kind: "reschedule", item: rescheduleItem.data, initial: rescheduleItem.data });
+    setModal({
+      kind: "reschedule",
+      item: rescheduleItem.data,
+      initial: rescheduleItem.data,
+    });
   }
   const [patientId, setPatientId] = useState<string | null>(null);
   const [receiptId, setReceiptId] = useState<string | null>(null);
@@ -74,6 +127,16 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
   const [posTab, setPosTab] = useState<
     "checkout" | "history" | "receivables" | "shift"
   >("checkout");
+  const [posInvoice, setPosInvoice] = useState("");
+  /** Every «pay» action lands on the same checkout. */
+  const payInvoice = (id: string) => {
+    setInvoiceId(null);
+    setPatientId(null);
+    if (module !== "payments")
+      return router.push(`/erp/payments?invoice=${encodeURIComponent(id)}`);
+    setPosInvoice(id);
+    setPosTab("checkout");
+  };
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [busy, setBusy] = useState(false);
@@ -205,6 +268,51 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
       setBusy(false);
     }
   }
+  /** Arrival: joins the queue and signals the doctor. */
+  async function arrive(a: Entity) {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/reception/check-in", "POST", {
+        appointmentId: a.id,
+        patientId: a.patientId,
+        doctorId: a.doctorId,
+      });
+      setSuccess(`${a.patient?.name} дараалалд орлоо.`);
+      refresh();
+      // The queue is already saved; a missed signal must not undo it.
+      await api("/api/erp/intercom", "POST", {
+        type: "PATIENT_ARRIVED",
+        doctorId: a.doctorId,
+        patientId: a.patientId,
+      }).catch(() => {});
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function confirmAppointment(id: string) {
+    void data.mutate(
+      (prev) =>
+        prev && {
+          ...prev,
+          appointments: (prev.appointments || []).map((item) =>
+            item.id === id ? { ...item, status: "CONFIRMED" } : item,
+          ),
+        },
+      false,
+    );
+    try {
+      await api(`/api/erp/appointments/${id}`, "PATCH", {
+        status: "CONFIRMED",
+      });
+      refresh();
+    } catch (e) {
+      void data.mutate();
+      setError((e as Error).message);
+    }
+  }
   const appointments = (data.data?.appointments || [])
     .filter(
       (a) =>
@@ -268,79 +376,39 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   : "Нэхэмжлээгүй"}
             </td>
             <td>
-              <details className="reception-menu">
-                <summary>Үйлдэл</summary>
-                <div>
-                  {a.date === today() &&
-                    ["PENDING", "CONFIRMED", "ARRIVED"].includes(
-                      a.status || "",
-                    ) && (
-                      <button
-                        type="button"
-                        className="btn-notify-doctor-arrived"
-                        disabled={busy}
-                        onClick={async () => {
-                          try {
-                            await api("/api/erp/intercom", "POST", {
-                              type: "PATIENT_ARRIVED",
-                              doctorId: a.doctorId,
-                              patientId: a.patientId,
-                            });
-                            setSuccess(`Эмч рүү "Өвчтөн ${a.patient?.name} ирлээ" дохио амжилттай илгээлээ.`);
-                            if (!a.queueEntry) {
-                              await api("/api/reception/check-in", "POST", {
-                                appointmentId: a.id,
-                                patientId: a.patientId,
-                                doctorId: a.doctorId,
-                              });
-                              refresh();
-                            }
-                          } catch (e) {
-                            setError((e as Error).message);
-                          }
-                        }}
-                      >
-                        🟢 Өвчтөн ирлээ / Бэлэн
-                      </button>
-                    )}
-                  {a.date === today() &&
-                    ["PENDING", "CONFIRMED", "ARRIVED"].includes(
-                      a.status || "",
-                    ) &&
-                    !a.queueEntry && (
-                      <button
-                        disabled={busy}
-                        onClick={() => setModal({ kind: "check-in", item: a })}
-                      >
-                        Мэдээлэл шалгах / Ирсэн
-                      </button>
-                    )}
+              <div className="reception-actions">
+                {a.date === today() &&
+                  ["PENDING", "CONFIRMED", "ARRIVED"].includes(
+                    a.status || "",
+                  ) &&
+                  !a.queueEntry && (
+                    <button
+                      type="button"
+                      className="erp-primary"
+                      disabled={busy}
+                      onClick={() => arrive(a)}
+                    >
+                      Ирсэн
+                    </button>
+                  )}
+                {["ARRIVED", "COMPLETED"].includes(a.status || "") &&
+                  a.paymentStatus !== "PAID" &&
+                  (a.queueEntry ||
+                    a.date !== today() ||
+                    a.status === "COMPLETED") && (
+                    <Link
+                      className="erp-secondary"
+                      href={`/erp/payments?patient=${a.patientId}&visit=${a.id}`}
+                    >
+                      Төлбөр авах
+                    </Link>
+                  )}
+                <RowMenu label={a.patient?.name || ""}>
                   {a.status === "PENDING" && (
                     <button
+                      type="button"
                       disabled={busy}
-                      onClick={async () => {
-                        const targetId = a.id;
-                        void data.mutate((prev) => {
-                          if (!prev) return prev;
-                          return {
-                            ...prev,
-                            appointments: (prev.appointments || []).map((item) =>
-                              item.id === targetId
-                                ? { ...item, status: "CONFIRMED" }
-                                : item,
-                            ),
-                          };
-                        }, false);
-                        try {
-                          await api(`/api/erp/appointments/${targetId}`, "PATCH", {
-                            status: "CONFIRMED",
-                          });
-                          refresh();
-                        } catch (e) {
-                          void data.mutate();
-                          setError((e as Error).message);
-                        }
-                      }}
+                      onClick={() => confirmAppointment(a.id)}
                     >
                       Баталгаажуулах
                     </button>
@@ -348,6 +416,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   {["PENDING", "CONFIRMED"].includes(a.status || "") && (
                     <>
                       <button
+                        type="button"
                         onClick={() =>
                           setModal({ kind: "reschedule", item: a, initial: a })
                         }
@@ -355,14 +424,18 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                         Цаг шилжүүлэх
                       </button>
                       <button
+                        type="button"
                         onClick={() => setModal({ kind: "cancel", item: a })}
                       >
                         Цуцлах
                       </button>
                       {a.status === "PENDING" && (
                         <button
+                          type="button"
                           className="danger-link"
-                          onClick={() => setModal({ kind: "delete-appointment", item: a })}
+                          onClick={() =>
+                            setModal({ kind: "delete-appointment", item: a })
+                          }
                         >
                           Устгах
                         </button>
@@ -370,6 +443,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                     </>
                   )}
                   <button
+                    type="button"
                     onClick={() =>
                       setModal({
                         kind: "appointment",
@@ -382,23 +456,10 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                       })
                     }
                   >
-                    Давтан цаг
+                    Давтан цаг өгөх
                   </button>
-                  <button
-                    onClick={() =>
-                      setModal({
-                        kind: "invoice",
-                        initial: {
-                          patientId: a.patientId,
-                          appointmentId: a.id,
-                        },
-                      })
-                    }
-                  >
-                    Нэхэмжлэх үүсгэх
-                  </button>
-                </div>
-              </details>
+                </RowMenu>
+              </div>
             </td>
           </tr>
         ))}
@@ -727,20 +788,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
           )}
           {module === "patients" && (
             <section className="reception-panel">
-              <Table
-                headers={[
-                  "Өвчтөний ID",
-                  "Нэр / Утас",
-                  "Төрсөн огноо",
-                  "Харшлын анхааруулга",
-                  "Үйлдэл",
-                ]}
-              >
+              <Table headers={["Өвчтөн", "Төрсөн огноо", "Харшил", "Үйлдэл"]}>
                 {patients.data?.items.map((p) => (
                   <tr key={p.id}>
-                    <td>
-                      <small title={p.id}>{p.id.slice(0, 8)}</small>
-                    </td>
                     <td>
                       <button
                         className="reception-link"
@@ -792,9 +842,8 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               </div>
               <Table
                 headers={[
-                  "№",
                   "Өвчтөн",
-                  "Эмч / Үйлчилгээ / Цаг",
+                  "Эмч / Үйлчилгээ",
                   "Ирсэн цаг",
                   "Хүлээлт",
                   "Дарааллын төлөв",
@@ -806,24 +855,22 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   .map((e) => (
                     <tr key={e.id}>
                       <td>
-                        <strong>#{e.number}</strong>
-                      </td>
-                      <td>
                         <button
                           className="reception-link"
                           onClick={() => setPatientId(e.patientId!)}
                         >
-                          {e.patient?.name}
+                          {e.number}. {e.patient?.name}
                         </button>
                       </td>
                       <td>
                         {e.doctor?.name}
                         <small>
-                          {e.appointment ? serviceLabel(e.appointment.service) : "Цаггүй үзлэг"}
+                          {e.appointment
+                            ? `${e.appointment.startTime} · ${serviceLabel(e.appointment.service)}`
+                            : "Цаггүй үзлэг"}
                         </small>
-                        <small>{e.appointment?.startTime || "Цаггүй"}</small>
                       </td>
-                      <td>{clinicTimestamp(e.arrivedAt)}</td>
+                      <td>{clinicTimestamp(e.arrivedAt).slice(11, 16)}</td>
                       <td>
                         {["WAITING", "CALLED"].includes(e.status) ? (
                           <WaitingTime arrivedAt={e.arrivedAt} />
@@ -842,7 +889,11 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                         <div className="reception-actions">
                           {queueTransitions[e.status]?.map((s) => (
                             <button
-                              className="erp-secondary"
+                              className={
+                                s === "CANCELLED" || s === "WAITING"
+                                  ? "erp-secondary"
+                                  : "erp-primary"
+                              }
                               key={s}
                               disabled={busy || date !== today()}
                               onClick={() =>
@@ -851,7 +902,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                                   : act("queue-status", { id: e.id, status: s })
                               }
                             >
-                              {queueNames[s]}
+                              {queueActionNames[s]}
                             </button>
                           ))}
                         </div>
@@ -872,7 +923,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   className={`pos-tab-item ${posTab === "checkout" ? "is-active" : ""}`}
                   onClick={() => setPosTab("checkout")}
                 >
-                  🧾 1. Нэхэмжлэх & Төлбөр авах
+                  Төлбөр авах
                 </button>
                 <button
                   type="button"
@@ -881,7 +932,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   className={`pos-tab-item ${posTab === "history" ? "is-active" : ""}`}
                   onClick={() => setPosTab("history")}
                 >
-                  📜 2. Төлбөрийн түүх & Баримт
+                  Түүх, баримт
                 </button>
                 <button
                   type="button"
@@ -890,7 +941,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   className={`pos-tab-item ${posTab === "receivables" ? "is-active" : ""}`}
                   onClick={() => setPosTab("receivables")}
                 >
-                  ⏳ 3. Төлөгдөөгүй авлага
+                  Авлага
                 </button>
                 <button
                   type="button"
@@ -899,24 +950,18 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                   className={`pos-tab-item ${posTab === "shift" ? "is-active" : ""}`}
                   onClick={() => setPosTab("shift")}
                 >
-                  💼 4. Ээлж нээх/хаах & Тайлан
+                  Кассын ээлж
                 </button>
               </div>
 
-              {posTab === "checkout" && (
+              {posTab === "checkout" && options.data && (
                 <ReceptionPOS
+                  key={posInvoice}
                   version={version}
+                  options={options.data}
+                  invoiceId={posInvoice}
                   onSaved={refresh}
                   onBusyChange={setBusy}
-                  onInvoice={setInvoiceId}
-                  onNewInvoice={(id, appointmentId) =>
-                    setModal({
-                      kind: "invoice",
-                      initial: id
-                        ? { patientId: id, ...(appointmentId ? { appointmentId } : {}) }
-                        : undefined,
-                    })
-                  }
                 />
               )}
 
@@ -940,12 +985,16 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                       <tr key={t.id}>
                         <td>
                           <span title={t.id}>{t.id.slice(0, 16)}…</span>
-                          <small>Нэхэмжлэх: {t.invoice?.number || t.invoiceId || "—"}</small>
+                          <small>
+                            Нэхэмжлэх: {t.invoice?.number || t.invoiceId || "—"}
+                          </small>
                         </td>
                         <td>
                           <button
                             className="reception-link"
-                            onClick={() => t.patientId && setPatientId(t.patientId)}
+                            onClick={() =>
+                              t.patientId && setPatientId(t.patientId)
+                            }
                           >
                             {t.patient?.name || "—"}
                           </button>
@@ -957,7 +1006,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                         <td>
                           <strong>{money(t.amount || 0)}</strong>
                         </td>
-                        <td>{t.createdAt ? clinicTimestamp(t.createdAt) : "—"}</td>
+                        <td>
+                          {t.createdAt ? clinicTimestamp(t.createdAt) : "—"}
+                        </td>
                         <td>{t.receptionist}</td>
                         <td>
                           <button
@@ -1017,10 +1068,14 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                             · {i.patient.phone}
                           </small>
                         </td>
-                        <td>{i.status === "DRAFT" ? "Ноорог" : money(i.total)}</td>
+                        <td>
+                          {i.status === "DRAFT" ? "Ноорог" : money(i.total)}
+                        </td>
                         <td>{money(i.paid)}</td>
                         <td>
-                          <strong className="text-red">{money(i.balance)}</strong>
+                          <strong className="text-red">
+                            {money(i.balance)}
+                          </strong>
                           {i.credit > 0 && (
                             <small>Өмнөх илүү төлөлт: {money(i.credit)}</small>
                           )}
@@ -1031,13 +1086,10 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                         </td>
                         <td>
                           <button
-                            className="button button-sm"
-                            onClick={() => {
-                              setInvoiceId(i.id);
-                              setPosTab("checkout");
-                            }}
+                            className="erp-secondary"
+                            onClick={() => payInvoice(i.id)}
                           >
-                            Төлбөр авах →
+                            Төлбөр авах
                           </button>
                         </td>
                       </tr>
@@ -1136,9 +1188,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                     <td>
                       <button
                         className="erp-secondary"
-                        onClick={() => setInvoiceId(i.id)}
+                        onClick={() => payInvoice(i.id)}
                       >
-                        Нээх / Төлөх
+                        Төлбөр авах
                       </button>
                     </td>
                   </tr>
@@ -1253,7 +1305,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
       )}
       {invoiceId && (
         <Modal title="Нэхэмжлэх / Төлбөр" onClose={() => setInvoiceId(null)}>
-          <InvoiceDetail id={invoiceId} version={version} onSaved={refresh} />
+          <InvoiceDetail id={invoiceId} version={version} onPay={payInvoice} />
         </Modal>
       )}
       {modal && (
@@ -1264,11 +1316,9 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               appointment: "Цаг захиалах",
               reschedule: "Цаг шилжүүлэх",
               cancel: "Захиалга цуцлах",
-              "check-in": "Өвчтөний мэдээлэл шалгах",
               "walk-in": "Цаггүй өвчтөн бүртгэх",
               "delete-appointment": "Цаг устгах",
               archive: "Өвчтөн архивлах",
-              invoice: "Нэхэмжлэх үүсгэх",
               refund: "Буцаалтын хүсэлт",
               "cash-open": "Кассын ээлж нээх",
               "cash-close": "Кассын ээлж хаах",
@@ -1283,9 +1333,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
               fields={patientFields(false)}
               initial={modal.item}
               onCancel={() => setModal(null)}
-              submitLabel={
-                modal.item ? "Өөрчлөлт хадгалах" : "Өвчтөн бүртгэх"
-              }
+              submitLabel={modal.item ? "Өөрчлөлт хадгалах" : "Өвчтөн бүртгэх"}
               onSubmit={async (values) => {
                 await api(
                   `/api/erp/patients${modal.item ? "/" + modal.item.id : ""}`,
@@ -1298,7 +1346,7 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
           )}
           {["appointment", "reschedule"].includes(modal.kind) &&
             options.data && (
-              <ReceptionAppointmentForm
+              <AppointmentForm
                 options={options.data}
                 rescheduleId={
                   modal.kind === "reschedule" ? modal.item?.id : undefined
@@ -1308,90 +1356,19 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                 onSaved={saved}
               />
             )}
-          {modal.kind === "invoice" && options.data && (
-            <InvoiceForm
-              options={options.data}
-              initial={modal.initial}
-              onCancel={() => setModal(null)}
-              onSaved={(i) => {
-                saved();
-                setInvoiceId(i.id);
-              }}
-            />
-          )}
-          {modal.kind === "check-in" && (
-            <>
-              <p>
-                <strong>{modal.item?.patient?.name}</strong> ·{" "}
-                {modal.item?.patient?.phone}
-              </p>
-              <p>
-                {modal.item?.doctor?.name} · {modal.item?.startTime} ·{" "}
-                {serviceLabel(modal.item?.service)}
-              </p>
-              <EntityForm
-                fields={[
-                  {
-                    key: "verified",
-                    label: "Нэр, утас, эмч болон цагийг шалгасан",
-                    type: "select",
-                    required: true,
-                    options: [{ value: "YES", label: "Шалгасан" }],
-                  },
-                ]}
-                submitLabel="Ирсэн / Дараалалд нэмэх"
-                onCancel={() => setModal(null)}
-                onSubmit={async () => {
-                  await api("/api/reception/check-in", "POST", {
-                    appointmentId: modal.item!.id,
-                    patientId: modal.item!.patientId,
-                    doctorId: modal.item!.doctorId,
-                  });
-                  saved();
-                }}
-              />
-            </>
-          )}
           {modal.kind === "walk-in" && (
-            <WalkInQuickSlot
+            <WalkInForm
               doctors={options.data?.doctors ?? []}
-              onSaved={saved}
-            />
-          )}
-          {modal.kind === "walk-in" && (
-            <EntityForm
-              fields={[
-                {
-                  key: "patientId",
-                  label: "Өвчтөн",
-                  type: "patient",
-                  required: true,
-                },
-                {
-                  key: "doctorId",
-                  label: "Эмч",
-                  type: "select",
-                  required: true,
-                  options: options.data?.doctors.map((d) => ({
-                    value: d.id,
-                    label: d.name!,
-                  })),
-                },
-              ]}
               onCancel={() => setModal(null)}
-              submitLabel="Цаггүйгээр дараалалд оруулах"
-              onSubmit={async (v) => {
-                await api("/api/reception/check-in", "POST", v);
-                saved();
-              }}
+              onSaved={saved}
             />
           )}
           {modal.kind === "delete-appointment" && (
             <>
               <p>
                 {modal.item?.patient?.name} · {modal.item?.date}{" "}
-                {modal.item?.startTime} — баталгаажаагүй цагийг бүрмөсөн
-                устгах уу? Баталгаажсан цагийг «Цуцлах»-аар хаана.
+                {modal.item?.startTime} — баталгаажаагүй цагийг бүрмөсөн устгах
+                уу? Баталгаажсан цагийг «Цуцлах»-аар хаана.
               </p>
               <EntityForm
                 fields={[]}
@@ -1399,7 +1376,10 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                 onCancel={() => setModal(null)}
                 submitLabel="Устгах"
                 onSubmit={async () => {
-                  await api(`/api/erp/appointments/${modal.item!.id}`, "DELETE");
+                  await api(
+                    `/api/erp/appointments/${modal.item!.id}`,
+                    "DELETE",
+                  );
                   saved();
                 }}
               />
@@ -1430,11 +1410,10 @@ export default function ReceptionWorkspace({ module }: { module: string }) {
                         ),
                       };
                     }, false);
-                    await api(
-                      `/api/erp/appointments/${targetId}`,
-                      "PATCH",
-                      { status: "CANCELLED", note: v.reason },
-                    );
+                    await api(`/api/erp/appointments/${targetId}`, "PATCH", {
+                      status: "CANCELLED",
+                      note: v.reason,
+                    });
                   } else
                     await api(
                       `/api/reception/${modal.kind === "archive" ? "patient-archive" : "queue-status"}`,

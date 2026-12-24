@@ -1178,7 +1178,13 @@ export function WorkspaceData({ module }: { module: string }) {
                     ? "Өвчтөн бүртгэх"
                     : form.resource === "movements"
                       ? "Барааны хөдөлгөөн"
-                      : "Шинэ бүртгэл"
+                      : {
+                          treatments: "Эмчилгээ бүртгэх",
+                          payments: "Төлбөр бүртгэх",
+                          expenses: "Зардал нэмэх",
+                          documents: "Баримт үүсгэх",
+                          doctors: "Эмч нэмэх",
+                        }[form.resource] || "Шинэ бүртгэл"
           }
           onClose={() => setForm(null)}
         >

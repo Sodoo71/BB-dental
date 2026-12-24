@@ -3,6 +3,7 @@ import type { AppointmentStatus } from "@/app/generated/prisma/client";
 import { minutes, today as clinicToday } from "./domain";
 import { invoiceBalance } from "./invoice-math";
 import { serviceLabel } from "./booking-rules";
+import { awaitingInvoice } from "./reception-domain";
 import { workIntervals } from "./work-schedule";
 import {
   addDays,
@@ -96,7 +97,7 @@ export async function adminDashboard(
     db.appointment.count({
       where: {
         status: { in: ["ARRIVED", "COMPLETED"] },
-        invoices: { none: {} },
+        invoices: awaitingInvoice,
         date: { gte: thirtyDaysAgo, lte: day },
       },
     }),
