@@ -3,20 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   ArrowRight,
-  Check,
-  KeyRound,
   Loader2,
-  LockKeyhole,
   Mail,
   MessageSquare,
-  Phone,
-  ShieldCheck,
-  User,
-  UserPlus,
 } from "lucide-react";
-import AuthStory, { AuthMobileBrand } from "./auth-story";
+import AuthStory, { AuthMark } from "./auth-story";
 import PasswordInput from "./password-input";
 import { api } from "../erp/ui";
 
@@ -29,26 +21,22 @@ interface AuthFormProps {
 const MODE_META: Record<
   AuthFormMode,
   {
-    kicker: string;
     title: string;
     submitLabel: string;
     defaultError: string;
   }
 > = {
   register: {
-    kicker: "ШИНЭ АЖИЛТНЫ БҮРТГЭЛ",
     title: "Ажилтны бүртгэл",
     submitLabel: "Бүртгэл үүсгэх",
     defaultError: "Бүртгэл үүсгэхэд алдаа гарлаа.",
   },
   forgot: {
-    kicker: "НУУЦ ҮГ СЭРГЭЭХ",
     title: "Нууц үг мартсан уу?",
     submitLabel: "Сэргээх холбоос авах",
     defaultError: "Сэргээх хүсэлт илгээхэд алдаа гарлаа.",
   },
   reset: {
-    kicker: "НУУЦ ҮГ ШИНЭЧЛЭХ",
     title: "Шинэ нууц үг",
     submitLabel: "Нууц үг шинэчлэх",
     defaultError: "Нууц үг шинэчлэхэд алдаа гарлаа.",
@@ -91,13 +79,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
           : "Бүртгэлтэй имэйл рүү сэргээх холбоос илгээнэ."
         : "Шинэ нууц үгээ хоёр удаа оруулна уу.";
 
-  function renderHeaderIcon() {
-    if (success) return <Check size={24} strokeWidth={2.4} />;
-    if (mode === "register") return <UserPlus size={24} strokeWidth={2.2} />;
-    if (mode === "forgot") return <KeyRound size={24} strokeWidth={2.2} />;
-    return <LockKeyhole size={24} strokeWidth={2.2} />;
-  }
-
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -117,7 +98,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         (mode === "forgot" && resetChannel === "telegram")
       ) {
         if (digits.length !== 8) {
-          setError("8 оронтой утасны дугаараа зөв оруулна уу.");
+          setError("Утасны дугаараа 8 оронтойгоор зөв оруулна уу (жишээ: 99112233).");
           return;
         }
       }
@@ -185,33 +166,20 @@ export default function AuthForm({ mode }: AuthFormProps) {
   }
 
   return (
-    <main className="login-page">
-      <AuthStory />
-
-      <div className="login-form-side">
-        <div className="login-top-bar">
-          <AuthMobileBrand />
-          <Link className="back-link" href="/login">
-            <ArrowLeft size={16} />
-            <span>Нэвтрэх хэсэг</span>
-          </Link>
-        </div>
-
-        <div className="login-card-wrapper">
+    <main className="login-page auth-portal">
+      <div className="auth-sheet">
+        <AuthStory />
+        <section className="login-form-side">
+          <div className="auth-heading">
+            <AuthMark />
+            <h1>{meta.title}</h1>
+            <p>{subtitle}</p>
+          </div>
           <form
             className={`login-form ${mode === "register" ? "register-form" : ""}`}
             onSubmit={submit}
             noValidate
           >
-            <div className="login-header">
-              <div className="login-lock" aria-hidden="true">
-                {renderHeaderIcon()}
-              </div>
-              <span className="erp-kicker">{meta.kicker}</span>
-              <h2>{meta.title}</h2>
-              <p className="login-subtitle">{subtitle}</p>
-            </div>
-
             {success ? (
               <div className="auth-success" role="status">
                 <p>{success}</p>
@@ -228,11 +196,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                       <label htmlFor="auth-name" className="login-label">
                         <span>Овог нэр</span>
                         <div className="login-input">
-                          <User
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <input
                             id="auth-name"
                             name="name"
@@ -249,11 +212,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                       <label htmlFor="auth-phone" className="login-label">
                         <span>Утасны дугаар</span>
                         <div className="login-input">
-                          <Phone
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <input
                             id="auth-phone"
                             name="phone"
@@ -316,11 +274,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                       <label htmlFor="auth-phone" className="login-label">
                         <span>Бүртгэлтэй утас</span>
                         <div className="login-input">
-                          <Phone
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <input
                             id="auth-phone"
                             name="phone"
@@ -347,11 +300,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                     <label htmlFor="auth-email" className="login-label">
                       <span>Имэйл</span>
                       <div className="login-input">
-                        <Mail
-                          size={18}
-                          className="input-icon"
-                          aria-hidden="true"
-                        />
                         <input
                           id="auth-email"
                           name="email"
@@ -394,11 +342,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                           Telegram ID <small>(заавал биш)</small>
                         </span>
                         <div className="login-input">
-                          <MessageSquare
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <input
                             id="auth-telegramChatId"
                             name="telegramChatId"
@@ -422,11 +365,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                       <label htmlFor="auth-password" className="login-label">
                         <span>Нууц үг</span>
                         <div className="login-input">
-                          <LockKeyhole
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <PasswordInput
                             id="auth-password"
                             name="password"
@@ -446,11 +384,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
                       >
                         <span>Нууц үг давтах</span>
                         <div className="login-input">
-                          <LockKeyhole
-                            size={18}
-                            className="input-icon"
-                            aria-hidden="true"
-                          />
                           <PasswordInput
                             id="auth-passwordConfirmation"
                             name="passwordConfirmation"
@@ -503,19 +436,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
                     <Link href="/register">Бүртгэл үүсгэх</Link>
                   )}
                 </div>
-
-                <div className="login-note">
-                  <ShieldCheck size={15} aria-hidden="true" />
-                  <small>
-                    Мэдээлэл аюулгүй сувгаар дамжиж, бүртгэл хянагдана.
-                  </small>
-                </div>
               </>
             )}
           </form>
-        </div>
-
-        <footer className="login-footer">© 2026 BB Dental Clinic</footer>
+        </section>
       </div>
     </main>
   );

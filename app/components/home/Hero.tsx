@@ -14,9 +14,8 @@ import { cloudinaryUrl } from "@/lib/cloudinary-url";
 import { ClinicLogo } from "../clinic-branding";
 import "./hero.css";
 
-export const DEFAULT_HERO_TITLE = "Эрүүл инээмсэглэл.\nТанд зориулсан халамж.";
-export const DEFAULT_HERO_SUBTITLE =
-  "Шүдний эрүүл мэнддээ цаг гаргаарай. Эмч болон өөрт тохирох цагаа сонгон үзлэгийн захиалгаа хялбар бүртгүүлээрэй.";
+import { DEFAULT_HERO_SUBTITLE, DEFAULT_HERO_TITLE } from "../site-copy";
+export { DEFAULT_HERO_SUBTITLE, DEFAULT_HERO_TITLE };
 
 const cards = [
   { label: "BB DENTAL CLINIC", title: "Таны инээмсэглэл, бидний халамж", href: "#booking", icon: null },

@@ -5,12 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleAlert,
-  KeyRound,
-  LockKeyhole,
-  Mail,
-  Phone,
   ShieldCheck,
-  UserRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -18,13 +13,14 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { safeNextPath } from "@/lib/safe-redirect";
-import AuthStory, { AuthMobileBrand } from "./auth-story";
+import AuthStory, { AuthMark } from "./auth-story";
+import { STAFF_LOGIN_LABEL } from "./site-copy";
 import PasswordInput from "./password-input";
 
 const phoneSchema = z
   .string()
   .transform((value) => value.replace(/\D/g, ""))
-  .pipe(z.string().regex(/^\d{8}$/, "8 оронтой утасны дугаараа оруулна уу."));
+  .pipe(z.string().regex(/^\d{8}$/, "Утасны дугаараа 8 оронтойгоор зөв оруулна уу (жишээ: 99112233)."));
 
 const loginSchema = z.object({
   phone: phoneSchema,
@@ -269,7 +265,7 @@ export default function AuthPortal({
 
   const title =
     mode === "login"
-      ? "Ажлын орчинд нэвтрэх"
+      ? STAFF_LOGIN_LABEL
       : mode === "register"
         ? "Ажилтны бүртгэл"
         : "Нууц үг сэргээх";
@@ -287,75 +283,18 @@ export default function AuthPortal({
         : forgot.formState.isSubmitting;
   return (
     <main className="login-page auth-portal">
-      <AuthStory />
-      <section className="login-form-side auth-portal-side">
-        <div className="auth-portal-top">
-          <AuthMobileBrand />
-          <Link className="back-link" href="/">
-            Эмнэлгийн нүүр хуудас
-          </Link>
-        </div>
-
-        <div className="auth-portal-card">
-          <div className="auth-mode-switch" role="tablist" aria-label="Нэвтрэх хэсэг">
-            <button
-              type="button"
-              id="auth-tab-login"
-              role="tab"
-              aria-selected={mode === "login"}
-              className={mode === "login" ? "is-active" : ""}
-              onClick={() => switchMode("login")}
-            >
-              Нэвтрэх
-            </button>
-            <button
-              type="button"
-              id="auth-tab-register"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={mode === "register" ? "is-active" : ""}
-              onClick={() => switchMode("register")}
-            >
-              Бүртгүүлэх
-            </button>
-            <button
-              type="button"
-              id="auth-tab-forgot"
-              role="tab"
-              aria-selected={mode === "forgot"}
-              className={mode === "forgot" ? "is-active" : ""}
-              onClick={() => switchMode("forgot")}
-            >
-              Нууц үг
-            </button>
-          </div>
-
-          <div className="auth-portal-heading">
-            <span className="auth-portal-mark" aria-hidden="true">
-              {mode === "login" ? (
-                <LockKeyhole size={22} />
-              ) : mode === "register" ? (
-                <UserRound size={22} />
-              ) : (
-                <KeyRound size={22} />
-              )}
-            </span>
-            <span className="erp-kicker">
-              {mode === "login"
-                ? "АЖИЛТНЫ НЭВТРЭЛТ"
-                : mode === "register"
-                  ? "АЖИЛТНЫ БҮРТГЭЛ"
-                  : "БҮРТГЭЛ СЭРГЭЭХ"}
-            </span>
+      <div className="auth-sheet">
+        <AuthStory />
+        <section className="login-form-side">
+          <div className="auth-heading">
+            <AuthMark />
             <h1>{title}</h1>
-            <div className="auth-portal-subtitle">{subtitle}</div>
+            <p>{subtitle}</p>
           </div>
 
           {mode === "login" && (
             <form
               id="auth-panel-login"
-              role="tabpanel"
-              aria-labelledby="auth-tab-login"
               className="auth-portal-form"
               onSubmit={submitLogin}
               noValidate
@@ -363,13 +302,12 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-login-phone">
                 <span>Утасны дугаар</span>
                 <span className="auth-control">
-                  <Phone size={17} aria-hidden="true" />
                   <input
                     id="portal-login-phone"
                     type="tel"
                     inputMode="tel"
                     autoComplete="username"
-                    placeholder="8811 2233"
+                    placeholder="99112233"
                     maxLength={16}
                     aria-invalid={Boolean(login.formState.errors.phone)}
                     {...login.register("phone")}
@@ -385,7 +323,6 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-login-password">
                 <span>Нууц үг</span>
                 <span className="auth-control">
-                  <LockKeyhole size={17} aria-hidden="true" />
                   <PasswordInput
                     id="portal-login-password"
                     autoComplete="current-password"
@@ -414,14 +351,8 @@ export default function AuthPortal({
                 <span>{submitting ? "Нэвтэрч байна…" : "Нэвтрэх"}</span>
                 {submitting ? (
                   <span className="auth-spinner" aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={18} aria-hidden="true" />
-                )}
+                ) : null}
               </button>
-              <div className="auth-trust-note">
-                <ShieldCheck size={16} aria-hidden="true" />
-                <span>Ажилтны мэдээлэл хамгаалагдсан холболтоор дамжина.</span>
-              </div>
             </form>
           )}
 
@@ -429,19 +360,16 @@ export default function AuthPortal({
             <form
               className="auth-portal-form auth-registration-form"
               id="auth-panel-register"
-              role="tabpanel"
-              aria-labelledby="auth-tab-register"
               onSubmit={submitRegistration}
               noValidate
             >
               <label className="auth-field" htmlFor="portal-register-name">
                 <span>Овог нэр</span>
                 <span className="auth-control">
-                  <UserRound size={17} aria-hidden="true" />
                   <input
                     id="portal-register-name"
                     autoComplete="name"
-                    placeholder="Овог, нэрээ оруулна уу"
+                    placeholder="Жишээ: Б. Болд"
                     maxLength={200}
                     aria-invalid={Boolean(registration.formState.errors.name)}
                     {...registration.register("name")}
@@ -457,13 +385,12 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-register-phone">
                 <span>Утасны дугаар</span>
                 <span className="auth-control">
-                  <Phone size={17} aria-hidden="true" />
                   <input
                     id="portal-register-phone"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    placeholder="8811 2233"
+                    placeholder="99112233"
                     maxLength={16}
                     aria-invalid={Boolean(registration.formState.errors.phone)}
                     {...registration.register("phone")}
@@ -479,7 +406,6 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-register-email">
                 <span>Имэйл <span className="auth-optional">(заавал биш)</span></span>
                 <span className="auth-control">
-                  <Mail size={17} aria-hidden="true" />
                   <input
                     id="portal-register-email"
                     type="email"
@@ -500,7 +426,6 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-register-role">
                 <span>Хүсэж буй эрх</span>
                 <span className="auth-control">
-                  <ShieldCheck size={17} aria-hidden="true" />
                   <select
                     id="portal-register-role"
                     aria-invalid={Boolean(registration.formState.errors.requestedRole)}
@@ -521,7 +446,6 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-register-password">
                 <span>Нууц үг</span>
                 <span className="auth-control">
-                  <LockKeyhole size={17} aria-hidden="true" />
                   <PasswordInput
                     id="portal-register-password"
                     autoComplete="new-password"
@@ -541,7 +465,6 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-register-confirm">
                 <span>Нууц үг давтах</span>
                 <span className="auth-control">
-                  <LockKeyhole size={17} aria-hidden="true" />
                   <PasswordInput
                     id="portal-register-confirm"
                     visibilityLabel="Давтан нууц үг"
@@ -574,9 +497,7 @@ export default function AuthPortal({
                 </span>
                 {registration.formState.isSubmitting ? (
                   <span className="auth-spinner" aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={18} aria-hidden="true" />
-                )}
+                ) : null}
               </button>
               <div className="auth-approval-note">
                 <ShieldCheck size={17} aria-hidden="true" />
@@ -590,8 +511,6 @@ export default function AuthPortal({
           {mode === "forgot" && (
             <form
               id="auth-panel-forgot"
-              role="tabpanel"
-              aria-labelledby="auth-tab-forgot"
               className="auth-portal-form"
               onSubmit={submitForgot}
               noValidate
@@ -599,13 +518,12 @@ export default function AuthPortal({
               <label className="auth-field" htmlFor="portal-forgot-phone">
                 <span>Бүртгэлтэй утасны дугаар</span>
                 <span className="auth-control">
-                  <Phone size={17} aria-hidden="true" />
                   <input
                     id="portal-forgot-phone"
                     type="tel"
                     inputMode="tel"
                     autoComplete="tel"
-                    placeholder="8811 2233"
+                    placeholder="99112233"
                     maxLength={16}
                     aria-invalid={Boolean(forgot.formState.errors.phone)}
                     {...forgot.register("phone")}
@@ -626,9 +544,7 @@ export default function AuthPortal({
                 <span>{submitting ? "Хүсэлт илгээж байна…" : "Сэргээх хүсэлт илгээх"}</span>
                 {submitting ? (
                   <span className="auth-spinner" aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={18} aria-hidden="true" />
-                )}
+                ) : null}
               </button>
               <button
                 type="button"
@@ -640,15 +556,26 @@ export default function AuthPortal({
               </button>
             </form>
           )}
-        </div>
-
-        <div className="auth-portal-footer">
-          <span>© 2026 BB Dental шүдний эмнэлэг</span>
-          <span className="auth-footer-secure">
-            <ShieldCheck size={14} /> Аюулгүй нэвтрэлт
-          </span>
-        </div>
-      </section>
+          {mode === "login" && (
+            <>
+              <div className="auth-divider">өвчтөнд зориулсан</div>
+              <div className="auth-public-links">
+                <Link href="/booking">Цаг авах</Link>
+                <Link href="/#services">Үйлчилгээ</Link>
+                <Link href="/">Нүүр хуудас</Link>
+              </div>
+            </>
+          )}
+          {mode !== "forgot" && (
+            <p className="auth-switch">
+              {mode === "login" ? "Бүртгэлгүй юу?" : "Бүртгэлтэй юу?"}{" "}
+              <button type="button" onClick={() => switchMode(mode === "login" ? "register" : "login")}>
+                {mode === "login" ? "Бүртгүүлэх" : "Нэвтрэх хэсэг рүү"}
+              </button>
+            </p>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

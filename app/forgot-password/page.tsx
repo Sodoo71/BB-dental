@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  title: "Нууц үг сэргээх · BB Dental",
+  title: "Нууц үг сэргээх · BB Dental Clinic",
   robots: { index: false, follow: false },
 };
 import AuthPortal from "../components/auth-portal";

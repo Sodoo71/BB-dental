@@ -2,21 +2,25 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarPlus, CreditCard, Phone, Search, Zap } from "lucide-react";
-import { money, statusNames, today } from "@/lib/domain";
-import { api, Feedback, LoadingSkeleton, useResource } from "../../ui";
-import { useUser } from "../../shell";
-import BottomSheet from "../../shared/bottom-sheet";
 import {
-  CardList,
-  ChipRow,
-  DashSection,
-  EmptyState,
-  KpiCard,
-  KpiScroller,
-  QuickActions,
-  telHref,
-} from "../../shared/mobile-kit";
+  CalendarCheck,
+  CalendarClock,
+  CalendarPlus,
+  CreditCard,
+  Hourglass,
+  Phone,
+  Receipt,
+  Search,
+  Users,
+  Zap,
+} from "lucide-react";
+import { methodNames, money, statusNames, today } from "@/lib/domain";
+import { api, Feedback, LoadingSkeleton, useResource } from "../../ui";
+import { canVisitSection, useUser } from "../../shell";
+import BottomSheet from "../../shared/bottom-sheet";
+import { ChipRow, EmptyState, telHref } from "../../shared/mobile-kit";
+import { ProgressCard, StatTile } from "../../shared/finance-kit";
+import { greeting } from "@/lib/greeting";
 
 type Card = {
   id: string;
@@ -60,6 +64,7 @@ export default function ReceptionHome() {
   const [actionError, setActionError] = useState("");
   const [cancelling, setCancelling] = useState<Card | null>(null);
   const [reason, setReason] = useState("");
+  const [query, setQuery] = useState("");
 
   async function act(id: string, run: () => Promise<unknown>) {
     setBusy(id);
@@ -77,207 +82,266 @@ export default function ReceptionHome() {
   if (error) return <Feedback retry={retry}>{error}</Feedback>;
   if (loading || !data) return <LoadingSkeleton />;
   const doctors = [...new Map(data.appointments.map((a) => [a.doctor.id, a.doctor.name])).entries()];
-  const list = data.appointments.filter((a) => doctor === "all" || a.doctorId === doctor);
+  const needle = query.trim().toLowerCase();
+  const list = data.appointments.filter(
+    (a) =>
+      (doctor === "all" || a.doctorId === doctor) &&
+      (!needle || `${a.patient.name} ${a.patient.phone} ${a.serviceName}`.toLowerCase().includes(needle)),
+  );
+  const completed = data.appointments.filter((a) => a.status === "COMPLETED").length;
 
   return (
-    <div className="role-dash">
-      <div className="role-dash-greeting">
-        <h1>Сайн байна уу, {user.name}</h1>
-        <p>{today()} · Ресепшн</p>
-      </div>
-      <QuickActions>
-        <Link href="/erp/appointments?new=appointment">
-          <CalendarPlus size={22} aria-hidden="true" /> Шинэ цаг
-        </Link>
-        <Link href="/erp/appointments?new=walkin">
-          <Zap size={22} aria-hidden="true" /> Шуурхай цаг
-        </Link>
-        <Link href="/erp/patients">
-          <Search size={22} aria-hidden="true" /> Өвчтөн хайх
-        </Link>
-        <Link href="/erp/payments">
-          <CreditCard size={22} aria-hidden="true" /> POS
-        </Link>
-      </QuickActions>
-      <KpiScroller label="Өнөөдрийн үзүүлэлт">
-        <KpiCard label="Өнөөдрийн цаг" value={data.kpis.today} href="/erp/appointments" />
-        <KpiCard label="Баталгаажуулаагүй" value={data.kpis.unconfirmed} tone={data.kpis.unconfirmed ? "warn" : undefined} href="/erp/appointments?status=PENDING" />
-        <KpiCard label="Хүлээж буй" value={data.kpis.waiting} href="/erp/queue" />
-        <KpiCard label="Төлбөр хүлээж буй" value={data.kpis.awaitingPayment} tone={data.kpis.awaitingPayment ? "warn" : undefined} href="/erp/payments" />
-      </KpiScroller>
-      {actionError && <Feedback>{actionError}</Feedback>}
-      <div className="role-dash-columns">
+    <div className="role-dash fx">
+      <div className="fx-greeting">
         <div>
-          <DashSection title="Өнөөдрийн цагууд" href="/erp/appointments" count={list.length}>
-            {doctors.length > 1 && (
-              <ChipRow
-                label="Эмчээр шүүх"
-                value={doctor}
-                onChange={setDoctor}
-                options={[["all", "Бүх эмч"], ...doctors] as [string, string][]}
-              />
-            )}
-            {list.length === 0 ? (
-              <EmptyState title="Өнөөдөр цаг алга" text="Шинэ цаг үүсгэх эсвэл цаггүй ирсэн өвчтөнийг бүртгэнэ үү." />
-            ) : (
-              <CardList label="Өнөөдрийн цагууд">
-                {list.map((a) => (
-                  <li key={a.id} className={`status-accent-${a.status.toLowerCase()}`}>
-                    <div className="card-row">
-                      <span className="card-title">
-                        {a.startTime} · {a.patient.name}
-                      </span>
-                      <span className="tag-chip">{statusNames[a.status]}</span>
-                    </div>
-                    <div className="card-meta">
-                      {a.doctor.name} · {a.serviceName}
-                      {a.note ? ` · ${a.note}` : ""}
-                    </div>
-                    <div className="card-actions">
-                      {["PENDING", "CONFIRMED"].includes(a.status) && !a.queueEntry && (
-                        <button
-                          type="button"
-                          className="erp-primary"
-                          disabled={busy === a.id}
-                          onClick={() =>
-                            act(a.id, () =>
-                              api("/api/reception/check-in", "POST", {
-                                appointmentId: a.id,
-                                patientId: a.patientId,
-                                doctorId: a.doctorId,
-                              }),
-                            )
-                          }
-                        >
-                          Ирсэн
-                        </button>
-                      )}
-                      {a.status === "PENDING" && (
-                        <button
-                          type="button"
-                          className="erp-secondary"
-                          disabled={busy === a.id}
-                          onClick={() => act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CONFIRMED" }))}
-                        >
-                          Баталгаажуулах
-                        </button>
-                      )}
-                      {["PENDING", "CONFIRMED"].includes(a.status) && (
-                        <>
-                          <Link className="erp-secondary" href={`/erp/appointments?reschedule=${a.id}`}>
-                            Засах
-                          </Link>
-                          <button type="button" className="erp-secondary" onClick={() => setCancelling(a)}>
-                            Цуцлах
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </CardList>
-            )}
-          </DashSection>
+          <h1>{greeting(user.name)}</h1>
+          <p>{today()} · Өнөөдрийн цаг, дараалал, төлбөр</p>
         </div>
-        <div>
-          <DashSection title="Дараалал" href="/erp/queue" count={data.queue.length}>
-            {data.queue.length === 0 ? (
-              <EmptyState title="Хүлээж буй өвчтөн алга" />
-            ) : (
-              <CardList label="Дараалал">
-                {data.queue.map((q) => (
-                  <li key={q.id}>
-                    <div className="card-row">
-                      <span className="card-title">
-                        #{q.number} · {q.patient.name}
-                      </span>
-                      <span className="card-meta">{waited(q.arrivedAt)} мин</span>
-                    </div>
-                  </li>
-                ))}
-              </CardList>
+        <div className="fx-buttons">
+          <Link href="/erp/appointments?new=appointment" className="erp-primary">
+            <CalendarPlus size={17} aria-hidden="true" /> Шинэ цаг
+          </Link>
+          <Link href="/erp/appointments?new=walkin" className="erp-secondary">
+            <Zap size={17} aria-hidden="true" /> Шуурхай цаг
+          </Link>
+        </div>
+      </div>
+      {actionError && <Feedback>{actionError}</Feedback>}
+
+      <div className="fx-top">
+        <section className="fx-card fx-balance" aria-label="Миний касс">
+          <h3>Миний касс</h3>
+          <strong className="fx-hero">{money(data.cash.collectedToday)}</strong>
+          <span className="trend">
+            <b className={data.cash.open ? "is-up" : "is-down"}>{data.cash.open ? "Ээлж нээлттэй" : "Ээлж хаалттай"}</b> өнөөдөр хүлээн авсан
+          </span>
+          <div className="fx-buttons">
+            {canVisitSection(user, "payments") && (
+              <Link href="/erp/payments" className="erp-primary">
+                <CreditCard size={16} aria-hidden="true" /> POS
+              </Link>
             )}
-          </DashSection>
-          <DashSection title="Төлбөр хүлээж буй" href="/erp/payments" count={data.awaitingPayment.length}>
+            {canVisitSection(user, "transactions") && (
+              <Link href="/erp/transactions" className="erp-secondary">
+                <Receipt size={16} aria-hidden="true" /> Гүйлгээ
+              </Link>
+            )}
+          </div>
+          {data.cash.byMethod.length ? (
+            <dl className="fx-wallets">
+              {data.cash.byMethod.map((m) => (
+                <div key={m.name}>
+                  <dt>{methodNames[m.name] || m.name}</dt>
+                  <dd>{money(m.amount)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="fx-note">Өнөөдөр төлбөр аваагүй байна.</p>
+          )}
+        </section>
+
+        <section className="fx-card fx-tiles" aria-label="Өнөөдрийн үзүүлэлт">
+          <StatTile featured label="Өнөөдрийн цаг" value={data.kpis.today} hint={`${completed} дууссан`} icon={CalendarCheck} href="/erp/appointments" />
+          <StatTile label="Баталгаажуулаагүй" value={data.kpis.unconfirmed} hint="Залгаж лавлах" warn={data.kpis.unconfirmed > 0} icon={CalendarClock} href="/erp/appointments?status=PENDING" />
+          <StatTile label="Хүлээж буй" value={data.kpis.waiting} hint="Дараалалд" icon={Users} href="/erp/queue" />
+          <StatTile label="Төлбөр хүлээж буй" value={data.kpis.awaitingPayment} hint="Сүүлийн 30 хоног" warn={data.kpis.awaitingPayment > 0} icon={Hourglass} href="/erp/payments" />
+        </section>
+
+        <section className="fx-card" aria-label="Дараалал">
+          <header>
+            <h3>Дараалал</h3>
+            <Link href="/erp/queue">Бүгд</Link>
+          </header>
+          {data.queue.length === 0 ? (
+            <EmptyState title="Хүлээж буй өвчтөн алга" />
+          ) : (
+            <ol className="fx-list">
+              {data.queue.slice(0, 6).map((q) => (
+                <li key={q.id}>
+                  <span className="fx-number">{q.number}</span>
+                  <strong>{q.patient.name}</strong>
+                  <small>{waited(q.arrivedAt)} мин</small>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      </div>
+
+      <div className="fx-bottom">
+        <div>
+          <ProgressCard title="Өнөөдрийн явц" done={completed} total={data.kpis.today} unit="үзлэг дууссан" />
+          <section className="fx-card" aria-label="Төлбөр хүлээж буй">
+            <header>
+              <h3>Төлбөр хүлээж буй</h3>
+              <Link href="/erp/payments">Бүгд</Link>
+            </header>
             {data.awaitingPayment.length === 0 ? (
               <EmptyState title="Бүх үзлэг POS-д орсон" />
             ) : (
-              <CardList label="Төлбөр хүлээж буй">
+              <ul className="fx-list">
                 {data.awaitingPayment.slice(0, 5).map((a) => (
-                  <li key={a.id} className="status-accent-pending">
-                    <div className="card-row">
-                      <span className="card-title">{a.patient.name}</span>
-                      <span className="card-meta">
-                        {a.date === data.date ? a.startTime : a.date}
-                      </span>
-                    </div>
-                    <div className="card-meta">{a.doctor.name}</div>
-                    <div className="card-actions">
-                      <Link className="erp-primary" href={`/erp/payments?visit=${a.id}&patient=${a.patientId}`}>
-                        POS-д оруулах
-                      </Link>
-                    </div>
+                  <li key={a.id}>
+                    <strong>
+                      {a.patient.name}
+                      <small>
+                        {a.date === data.date ? a.startTime : a.date} · {a.doctor.name}
+                      </small>
+                    </strong>
+                    <Link className="erp-secondary" href={`/erp/payments?visit=${a.id}&patient=${a.patientId}`} aria-label={`${a.patient.name} — POS-д оруулах`}>
+                      POS-д оруулах
+                    </Link>
                   </li>
                 ))}
-              </CardList>
+              </ul>
             )}
-          </DashSection>
-          <DashSection title="Давтан цаг өгөх" count={data.needsRepeat.length}>
-            {data.needsRepeat.length === 0 ? (
-              <EmptyState title="Давтан цаг шаардлагатай өвчтөн алга" />
-            ) : (
-              <CardList label="Давтан цаг өгөх">
+          </section>
+          {data.needsRepeat.length > 0 && (
+            <section className="fx-card" aria-label="Давтан цаг өгөх">
+              <h3>Давтан цаг өгөх</h3>
+              <ul className="fx-list">
                 {data.needsRepeat.map((a) => (
                   <li key={a.id}>
-                    <div className="card-row">
-                      <span className="card-title">{a.patient.name}</span>
-                      <span className="card-meta">{a.doctor.name}</span>
-                    </div>
-                    <div className="card-actions">
-                      <Link
-                        className="erp-secondary"
-                        href={`/erp/appointments?new=repeat&patient=${a.patient.id}&doctor=${a.doctorId}&repeat=${a.id}`}
-                      >
-                        Давтан цаг
-                      </Link>
-                    </div>
+                    <strong>
+                      {a.patient.name}
+                      <small>{a.doctor.name}</small>
+                    </strong>
+                    <Link
+                      className="erp-secondary"
+                      href={`/erp/appointments?new=repeat&patient=${a.patient.id}&doctor=${a.doctorId}&repeat=${a.id}`}
+                    >
+                      Давтан цаг
+                    </Link>
                   </li>
                 ))}
-              </CardList>
-            )}
-          </DashSection>
-          <DashSection title="Маргаашийн цагууд" count={data.tomorrow.length}>
+              </ul>
+            </section>
+          )}
+          <section className="fx-card" aria-label="Маргаашийн цагууд">
+            <header>
+              <h3>Маргаашийн цагууд</h3>
+              <small>{data.tomorrow.length} цаг</small>
+            </header>
             {data.tomorrow.length === 0 ? (
               <EmptyState title="Маргааш цаг алга" />
             ) : (
-              <CardList label="Маргаашийн цагууд">
+              <ul className="fx-list">
                 {data.tomorrow.map((a) => (
                   <li key={a.id}>
-                    <a className="card-row" href={telHref(a.patient.phone)} aria-label={`${a.patient.name} руу залгах`}>
-                      <span className="card-title">
-                        {a.startTime} · {a.patient.name}
-                      </span>
-                      <span className="card-meta">
-                        <Phone size={14} aria-hidden="true" /> {a.patient.phone}
-                      </span>
+                    <span className="fx-number">{a.startTime}</span>
+                    <strong>
+                      {a.patient.name}
+                      <small>{a.doctor.name}</small>
+                    </strong>
+                    <a className="fx-call" href={telHref(a.patient.phone)} aria-label={`${a.patient.name} руу залгах, ${a.patient.phone}`} title={a.patient.phone}>
+                      <Phone size={16} aria-hidden="true" />
                     </a>
                   </li>
                 ))}
-              </CardList>
+              </ul>
             )}
-          </DashSection>
-          <DashSection title="Миний касс" href="/erp/payments">
-            <div className="kpi-card">
-              <span>{data.cash.open ? "Ээлж нээлттэй" : "Ээлж хаалттай"}</span>
-              <strong>{money(data.cash.collectedToday)}</strong>
-              <small>
-                {data.cash.byMethod.length
-                  ? data.cash.byMethod.map((m) => `${m.name}: ${money(m.amount)}`).join(" · ")
-                  : "Өнөөдөр төлбөр аваагүй"}
-              </small>
-            </div>
-          </DashSection>
+          </section>
         </div>
+        <section className="fx-card fx-recent" aria-label="Өнөөдрийн цагууд">
+          <header>
+            <h3>Өнөөдрийн цагууд</h3>
+            <div className="fx-search">
+              <Search size={16} aria-hidden="true" />
+              <input type="search" aria-label="Өнөөдрийн цагаас хайх" placeholder="Нэр, утас" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <Link href="/erp/appointments">Бүгд</Link>
+          </header>
+          {doctors.length > 1 && (
+            <ChipRow
+              label="Эмчээр шүүх"
+              value={doctor}
+              onChange={setDoctor}
+              options={[["all", "Бүх эмч"], ...doctors] as [string, string][]}
+            />
+          )}
+          {list.length === 0 ? (
+            <EmptyState
+              title={data.appointments.length ? "Илэрц олдсонгүй" : "Өнөөдөр цаг алга"}
+              text={data.appointments.length ? "Хайлт эсвэл эмчийн шүүлтээ өөрчилнө үү." : "Шинэ цаг үүсгэх эсвэл цаггүй ирсэн өвчтөнийг бүртгэнэ үү."}
+            />
+          ) : (
+            <table className="fx-table">
+              <thead>
+                <tr>
+                  <th scope="col">Цаг</th>
+                  <th scope="col">Өвчтөн</th>
+                  <th scope="col">Үйлчилгээ</th>
+                  <th scope="col">Төлөв</th>
+                  <th scope="col">
+                    <span className="sr-only">Үйлдэл</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((a) => {
+                  const open = ["PENDING", "CONFIRMED"].includes(a.status);
+                  return (
+                    <tr key={a.id}>
+                      <td data-label="Цаг" className="is-number">{a.startTime}</td>
+                      <td data-label="Өвчтөн">
+                        <strong>{a.patient.name}</strong>
+                        <small>{a.patient.phone}</small>
+                      </td>
+                      <td data-label="Үйлчилгээ" title={a.note || undefined}>
+                        {a.serviceName}
+                        <small>{a.doctor.name}</small>
+                      </td>
+                      <td data-label="Төлөв">
+                        <span className={`fx-status status-${a.status.toLowerCase()}`}>{statusNames[a.status]}</span>
+                      </td>
+                      <td className="fx-actions">
+                        {open && !a.queueEntry && (
+                          <button
+                            type="button"
+                            className="erp-primary"
+                            disabled={busy === a.id}
+                            onClick={() =>
+                              act(a.id, () =>
+                                api("/api/reception/check-in", "POST", {
+                                  appointmentId: a.id,
+                                  patientId: a.patientId,
+                                  doctorId: a.doctorId,
+                                }),
+                              )
+                            }
+                          >
+                            Ирсэн
+                          </button>
+                        )}
+                        {a.status === "PENDING" && (
+                          <button
+                            type="button"
+                            className="erp-secondary"
+                            disabled={busy === a.id}
+                            onClick={() => act(a.id, () => api(`/api/erp/appointments/${a.id}`, "PATCH", { status: "CONFIRMED" }))}
+                          >
+                            Баталгаажуулах
+                          </button>
+                        )}
+                        {open && (
+                          <>
+                            <Link className="erp-secondary" href={`/erp/appointments?reschedule=${a.id}`}>
+                              Засах
+                            </Link>
+                            <button type="button" className="erp-secondary" onClick={() => setCancelling(a)}>
+                              Цуцлах
+                            </button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </section>
       </div>
       <BottomSheet
         open={Boolean(cancelling)}

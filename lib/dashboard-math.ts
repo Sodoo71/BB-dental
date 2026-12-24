@@ -125,3 +125,21 @@ export function noShowRate(statuses: readonly string[]) {
   if (!due) return null;
   return Math.round((statuses.filter((s) => s === "NO_SHOW").length / due) * 1000) / 10;
 }
+
+/** Round axis maximum with four even steps. */
+export function chartScale(value: number) {
+  if (value <= 0) return { max: 1, ticks: [0] };
+  const rough = value / 4;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((n) => n * power).find((n) => n >= rough)!;
+  const count = Math.ceil(value / step);
+  return { max: step * count, ticks: Array.from({ length: count + 1 }, (_, i) => step * i) };
+}
+
+/** Compact ₮ label for axes: 1500000 → «1.5 сая», 250000 → «250 мян». */
+export function shortMoney(value: number) {
+  const trim = (n: number) => String(Math.round(n * 100) / 100);
+  if (value >= 1_000_000) return `${trim(value / 1_000_000)} сая`;
+  if (value >= 1_000) return `${trim(value / 1_000)} мян`;
+  return String(value);
+}

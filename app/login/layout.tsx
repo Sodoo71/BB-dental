@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: {
-    default: "Нэвтрэх",
-    template: "%s · BB Dental",
+    default: "Ажилтны нэвтрэх",
+    template: "%s · BB Dental Clinic",
   },
   description: "BB Dental Clinic ажилтны ERP системд нэвтрэх хуудас.",
   robots: {

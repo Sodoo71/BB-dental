@@ -758,11 +758,15 @@ test("patient-card note entry and doctor transfer work in the browser", async ({
     .getByPlaceholder("Нэр, утас, үйлчилгээ хайх…")
     .fill(phones.patient);
   await page.getByRole("button", { name: "QA Өвчтөн" }).first().click();
+  await page
+    .getByRole("navigation", { name: "Өвчтөний мэдээллийн хэсгүүд" })
+    .getByRole("button", { name: /^Тэмдэглэл/ })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Эмнэлгийн дотоод тэмдэглэл" }),
   ).toBeVisible();
   await page
-    .getByLabel("Дотоод тэмдэглэл бичих")
+    .getByLabel("Шинэ тэмдэглэл нэмэх")
     .fill("UI дээр хадгалсан дотоод тэмдэглэл");
   await page
     .getByRole("button", { name: "Тэмдэглэл хадгалах", exact: true })

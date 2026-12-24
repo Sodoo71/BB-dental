@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import AuthPortal from "../components/auth-portal";
 
 export const metadata: Metadata = {
-  title: "Нэвтрэх · BB Dental",
+  title: "Ажилтны нэвтрэх · BB Dental Clinic",
   robots: { index: false, follow: false },
 };
 

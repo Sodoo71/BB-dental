@@ -40,15 +40,16 @@ The base URL defaults to port 3111; `UI_QA_OUTPUT` chooses the artifact director
 
 Staff requests are fixtures, including mutations, delayed responses and failures. These are component/browser regressions, **not authenticated E2E**. The existing `bun run test:e2e` requires a separate localhost PostgreSQL database whose name ends in `_test`, configured through `ERP_TEST_DATABASE_URL`. Never substitute the clinic database.
 
-## Role accents (2026-12)
+## Workspaces (2026-12 redesign)
 
-The ERP shell carries `role-admin`, `role-doctor` or `role-reception` (the UI mode). Each sets `--erp-accent`; buttons, active navigation, meters and focus rings use it. Every accent keeps ≥ 4.5:1 contrast with white text:
-
-| Role | Light | Dark |
+| Surface | Look | Owner |
 | --- | --- | --- |
-| Admin | `#007779` (5.4:1) | `#3d7e72` |
-| Doctor | `#3949ab` (7.7:1) | `#4a5bc4` (5.9:1) |
-| Reception | `#9c4a00` (6.2:1) | `#a3561c` (5.4:1) |
+| Admin, reception (`.shell-pill`) | Grey canvas, white cards, pill top bar, icon rail that opens on hover/focus, orange `#c2461c`, dark buttons | `app/erp/shell.css`, `app/erp/shared/finance-kit.{tsx,css}` |
+| Doctor (`.shell-side`) | Light labelled sidebar, indigo `#4153d8` | `app/erp/shell.css` |
+| Patient card, reception profile (`.pcard`) | Header, tabs, arch odontogram beside a treatment timeline; indigo in every workspace | `app/erp/shared/patient-{card,parts}.tsx`, `patient-card.css`, `app/components/tooth-arch.tsx` |
+| Login, registration, recovery | Lavender page, one sheet with a gradient panel, violet `#4634f0` | `app/components/auth.css` |
+
+Each workspace overrides the palette tokens for light and dark, so ordinary pages inherit it; do not hard-code colours. The pills come from `navigationPills` in `lib/navigation.ts`, and hidden modules never appear. These four stylesheets load last from the root layout.
 
 ## Mobile rules (≤ 767px)
 

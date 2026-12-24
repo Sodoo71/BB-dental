@@ -786,25 +786,41 @@ export async function GET(req: Request, ctx: Ctx) {
     }
     if (resource === "inventory") {
       permit(user, resource, ["ADMIN", "RECEPTION"]);
-      return json({
-        items: await db.inventoryItem.findMany({
-          where: {
-            active: true,
-            ...(search
-              ? {
-                  OR: [
-                    { name: { contains: search, mode: "insensitive" } },
-                    { sku: { contains: search } },
-                  ],
-                }
-              : {}),
+      // low=1: at or below minimum stock (column-to-column comparison).
+      const low = { quantity: { lte: db.inventoryItem.fields.minimum } };
+      const where = {
+        active: true,
+        ...(q.get("low") === "1" ? low : {}),
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: "insensitive" as const } },
+                { sku: { contains: search, mode: "insensitive" as const } },
+                { supplier: { contains: search, mode: "insensitive" as const } },
+              ],
+            }
+          : {}),
+      };
+      const [items, total, all, lowCount, outCount] = await Promise.all([
+        db.inventoryItem.findMany({
+          where,
+          include: {
+            movements: { orderBy: { createdAt: "desc" }, take: 10 },
+            usedIn: {
+              where: { service: { active: true } },
+              select: { quantity: true, service: { select: { id: true, name: true } } },
+            },
           },
-          include: { movements: { orderBy: { createdAt: "desc" }, take: 10 } },
           orderBy: { name: "asc" },
           take: 50,
           skip,
         }),
-      });
+        db.inventoryItem.count({ where }),
+        db.inventoryItem.count({ where: { active: true } }),
+        db.inventoryItem.count({ where: { active: true, ...low } }),
+        db.inventoryItem.count({ where: { active: true, quantity: 0 } }),
+      ]);
+      return json({ items, total, summary: { all, low: lowCount, out: outCount } });
     }
     if (resource === "documents")
       return json({
@@ -1603,8 +1619,24 @@ export async function POST(req: Request, ctx: Ctx) {
       });
     } else if (resource === "inventory") {
       permit(user, resource, ["ADMIN"]);
-      result = await db.inventoryItem.create({
-        data: v.inventorySchema.parse(input),
+      const { quantity, ...data } = v.inventoryCreateSchema.parse(input);
+      result = await db.$transaction(async (tx) => {
+        // A deleted item keeps its SKU (history references it): re-adding the
+        // same code brings that item back instead of failing as a duplicate.
+        const existing = await tx.inventoryItem.findUnique({ where: { sku: data.sku } });
+        if (existing?.active)
+          throw new ApiError(409, `"${data.sku}" кодтой бараа бүртгэлтэй байна.`);
+        const item = existing
+          ? await tx.inventoryItem.update({ where: { id: existing.id }, data: { ...data, active: true } })
+          : await tx.inventoryItem.create({ data });
+        const delta = quantity - item.quantity;
+        if (delta) {
+          await tx.inventoryItem.update({ where: { id: item.id }, data: { quantity } });
+          await tx.stockMovement.create({
+            data: { itemId: item.id, quantity: delta, reason: "Эхний үлдэгдэл", createdById: user.id },
+          });
+        }
+        return { id: item.id, restored: Boolean(existing) };
       });
     } else if (resource === "movements") {
       permit(user, resource, ["ADMIN"]);
@@ -1639,7 +1671,10 @@ export async function POST(req: Request, ctx: Ctx) {
       });
     } else throw new ApiError(404, "Модуль олдсонгүй.");
     await audit(user, "CREATE", resource, result.id);
-    return json({ id: result.id }, 201);
+    return json(
+      { id: result.id, ...("restored" in result && result.restored ? { restored: true } : {}) },
+      201,
+    );
   });
 }
 export async function PATCH(req: Request, ctx: Ctx) {
@@ -1701,10 +1736,19 @@ export async function PATCH(req: Request, ctx: Ctx) {
       });
     } else if (resource === "inventory") {
       permit(user, resource, ["ADMIN"]);
-      await db.inventoryItem.update({
-        where: { id },
-        data: v.inventorySchema.parse(input),
+      const data = v.inventorySchema.parse(input);
+      const clash = await db.inventoryItem.findFirst({
+        where: { sku: data.sku, id: { not: id } },
+        select: { active: true },
       });
+      if (clash)
+        throw new ApiError(
+          409,
+          clash.active
+            ? `"${data.sku}" кодтой өөр бараа бүртгэлтэй байна.`
+            : `"${data.sku}" код устгагдсан бараанд хадгалагдсан тул өөр код сонгоно уу.`,
+        );
+      await db.inventoryItem.update({ where: { id }, data });
     } else if (resource === "users") {
       permit(user, resource, ["ADMIN"]);
       const data = v.userSchema

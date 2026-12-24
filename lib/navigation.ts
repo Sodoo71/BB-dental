@@ -91,6 +91,38 @@ const DOCTOR = {
   more: [I("treatments", "Эмчилгээ бүртгэх", "treatments"), I("profile", "Профайл", "profile")],
 };
 
+/** Doctor sections about the doctor, not the patients. */
+const DOCTOR_OWN = new Set(["schedules", "profile"]);
+
+/** Sections pinned as pills in the top bar (admin and reception workspaces). */
+const PILLS: Record<"ADMIN" | "RECEPTION", [string, string][]> = {
+  ADMIN: [
+    ["dashboard", "Самбар"],
+    ["calendar", "Хуанли"],
+    ["patients", "Өвчтөн"],
+    ["finance", "Санхүү"],
+    ["users", "Ажилтан"],
+    ["reports", "Тайлан"],
+  ],
+  RECEPTION: [
+    ["dashboard", "Самбар"],
+    ["appointments", "Цаг"],
+    ["queue", "Дараалал"],
+    ["payments", "POS"],
+    ["patients", "Өвчтөн"],
+    ["receivables", "Авлага"],
+  ],
+};
+
+export function navigationPills(uiRole: Role, groups: NavGroup[]): NavItem[] {
+  if (uiRole === "DOCTOR") return [];
+  const items = groups.flatMap((g) => g.items);
+  return PILLS[uiRole].flatMap(([id, label]) => {
+    const item = items.find((i) => i.id === id);
+    return item ? [{ ...item, label }] : [];
+  });
+}
+
 const ADMIN_GROUPS: NavGroup[] = [
   { title: "Хяналт", items: [I("dashboard", "Хяналтын самбар", "dashboard"), I("reports", "Тайлан & Аналитик", "reports")] },
   {
@@ -177,7 +209,12 @@ export function navigationModel(
   const rest = [...def.more.filter(ok), ...extra];
   while (tabItems.length < 4 && rest.length) tabItems.push(rest.shift()!);
   const groups: NavGroup[] = [
-    { title: uiRole === "DOCTOR" ? "Эмчийн ажлын урсгал" : "Угталт · Дараалал · Төлбөр", items: base },
+    ...(uiRole === "DOCTOR"
+      ? [
+          { title: "Клиник", items: base.filter((i) => !DOCTOR_OWN.has(i.id)) },
+          { title: "Миний", items: base.filter((i) => DOCTOR_OWN.has(i.id)) },
+        ]
+      : [{ title: "Угталт · Дараалал · Төлбөр", items: base }]),
     ...(extra.length ? [{ title: "Нэмэлт модуль", items: extra }] : []),
   ].filter((g) => g.items.length);
   return { tabs: tabItems.map((i) => ({ ...i, kind: "link" as const })), more: rest, groups };

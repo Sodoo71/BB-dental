@@ -228,6 +228,10 @@ export const inventorySchema = z.object({
   minimum: z.coerce.number().int().min(0).max(1000000),
   supplier: z.string().max(200).default(""),
 });
+/** Create only: opening stock, recorded as the item's first movement. */
+export const inventoryCreateSchema = inventorySchema.extend({
+  quantity: z.coerce.number().int().min(0).max(1000000).default(0),
+});
 export const movementSchema = z.object({
   itemId: z.string().uuid(),
   quantity: z.coerce

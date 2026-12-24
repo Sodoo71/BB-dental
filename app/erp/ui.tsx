@@ -15,6 +15,7 @@ import { X, Search } from "lucide-react";
 import PasswordInput from "../components/password-input";
 import ToothPicker from "../components/tooth-picker";
 import ImageUpload from "../components/image-upload";
+import { ServicePicker } from "./shared/service-picker";
 import { money, methodNames, roleNames, statusNames } from "@/lib/domain";
 export type Entity = {
   id: string;
@@ -113,10 +114,13 @@ export type Field = {
     | "checkbox"
     | "image"
     | "teeth"
+    | "service"
     | "multiselect";
   imagePurpose?: "doctors" | "services" | "logo";
   required?: boolean;
   options?: Option[];
+  /** type "service": full service rows (price, duration, category). */
+  services?: Entity[];
   default?: string | number | boolean;
   min?: number;
   max?: number;
@@ -768,6 +772,7 @@ export function EntityForm({
                     f.type === "patient" ||
                     f.type === "image" ||
                     f.type === "teeth" ||
+                    f.type === "service" ||
                     f.type === "multiselect"
                       ? "field-wide"
                       : ""
@@ -831,6 +836,27 @@ export function EntityForm({
                       invalid={control["aria-invalid"]}
                       value={String(values[f.key] || "")}
                       onChange={(v) => setFieldValue(f.key, v)}
+                    />
+                  ) : f.type === "service" ? (
+                    <ServicePicker
+                      id={id}
+                      services={f.services || []}
+                      required={f.required}
+                      describedBy={control["aria-describedby"]}
+                      invalid={control["aria-invalid"]}
+                      value={String(values[f.key] || "")}
+                      onChange={(svc) =>
+                        setValues((curr) => ({
+                          ...curr,
+                          [f.key]: svc?.id || "",
+                          // Prefill the charge from the price list while it is still empty.
+                          ...(svc &&
+                          fields.some((x) => x.key === "amount") &&
+                          (curr.amount === "" || curr.amount === undefined || Number(curr.amount) === 0)
+                            ? { amount: Number(svc.price || 0) }
+                            : {}),
+                        }))
+                      }
                     />
                   ) : f.type === "select" ? (
                     <select

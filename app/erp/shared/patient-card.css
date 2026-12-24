@@ -1,0 +1,745 @@
+/* Patient card: identity header, tabs, arch odontogram beside a treatment timeline.
+   Uses its own indigo palette in every workspace. */
+.erp-modal.erp-modal:has(.pcard) {
+  --background: #fff;
+  --surface: #fff;
+  --soft-surface: #f6f8fc;
+  --ink: #202b45;
+  --muted: #5f6b85;
+  --line: #e4e9f2;
+  --line-strong: #cdd5e4;
+  --brand: #4153d8;
+  --brand-surface: #e9edfc;
+  --erp-accent: #4153d8;
+  --erp-heading: #202b45;
+  --erp-text: #202b45;
+  --erp-muted: #5f6b85;
+  --erp-border: #e4e9f2;
+  --ws-button: #4153d8;
+  --ws-button-hover: #3242b8;
+  --tooth: #fff;
+  --tooth-line: #98a4bd;
+  display: flex;
+  flex-direction: column;
+  width: min(1240px, calc(100vw - 32px));
+  max-width: none;
+  height: min(900px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+}
+html[data-theme="dark"] .erp-modal.erp-modal:has(.pcard) {
+  --background: #181c28;
+  --surface: #181c28;
+  --soft-surface: #212636;
+  --ink: #eef1fa;
+  --muted: #a3adc4;
+  --line: #2f374b;
+  --line-strong: #4a5470;
+  --brand: #a9b5ff;
+  --brand-surface: #262e54;
+  --erp-accent: #5b6cf0;
+  --erp-heading: #eef1fa;
+  --erp-text: #eef1fa;
+  --erp-muted: #a3adc4;
+  --erp-border: #2f374b;
+  --ws-button: #4a5be0;
+  --ws-button-hover: #3f4fcb;
+  --tooth: #232939;
+  --tooth-line: #8a96b4;
+}
+.erp-modal:has(.pcard) .modal-header {
+  flex: none;
+  padding: 14px 24px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.erp-modal:has(.pcard) .modal-header h2 {
+  color: var(--ink);
+  font-size: 17px;
+}
+.erp-modal:has(.pcard) .modal-body {
+  flex: 1;
+  min-height: 0;
+  padding: 22px 24px 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.erp-shell.erp-shell .pcard :is(.erp-primary, .erp-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.erp-shell .pcard.pcard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.pcard :is(h3, h4) {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pcard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 18px;
+}
+.pcard-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: var(--brand-surface);
+  color: var(--brand);
+  font-size: 28px;
+  font-weight: 600;
+}
+.pcard-identity {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.pcard-identity h3 {
+  font-size: 19px;
+}
+.pcard-identity > p {
+  margin: 3px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pcard-notebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 440px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft-surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pcard-notebar > svg {
+  flex: none;
+}
+.pcard-notebar > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pcard :is(.pcard-notebar, .pcard-timeline header) button {
+  padding: 8px 0 8px 8px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pcard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pcard-allergy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fdeceb;
+  color: #8f1f18;
+  font-size: 14px;
+}
+.pcard-tabs {
+  display: flex;
+  gap: 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+.pcard-tabs button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pcard-tabs button:hover {
+  color: var(--ink);
+}
+.pcard-tabs button[aria-pressed="true"] {
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
+}
+.pcard-tabs span {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--soft-surface);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.pcard-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.pcard-service {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pcard-service h3 {
+  font-size: 16px;
+}
+.pcard-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--soft-surface);
+}
+.pcard-segment button {
+  min-height: 34px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pcard-segment button[aria-pressed="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 5px rgb(32 43 69 / 0.16);
+  color: var(--ink);
+}
+.pcard-record {
+  display: grid;
+  grid-template-columns: minmax(330px, 400px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pcard-chart {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  padding: 20px 14px;
+}
+.pcard-chart h3 {
+  font-size: 17px;
+}
+
+/* Odontogram */
+.tooth-arch {
+  width: 100%;
+  max-width: 340px;
+}
+.tooth-arch text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+.tooth-arch .tooth-arch-side {
+  font-size: 10px;
+}
+.tooth-arch-axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.arch-tooth {
+  outline: none;
+  cursor: pointer;
+}
+.arch-tooth-hit {
+  fill: transparent;
+}
+.arch-tooth-outline {
+  fill: var(--tooth);
+  stroke: var(--tooth-line);
+  stroke-width: 1.3;
+}
+.arch-tooth-detail,
+.arch-tooth-cross {
+  fill: none;
+  stroke: var(--tooth-line);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+.condition-caries {
+  --condition: #dc3d3d;
+}
+.condition-restoration {
+  --condition: #4153d8;
+}
+.condition-completed {
+  --condition: #159a68;
+}
+.condition-endodontic {
+  --condition: #cf8307;
+}
+.condition-extracted {
+  --condition: #69748c;
+}
+.arch-tooth[class*="condition-"] .arch-tooth-outline {
+  fill: color-mix(in srgb, var(--condition) 36%, var(--tooth));
+  stroke: var(--condition);
+}
+.arch-tooth[class*="condition-"] :is(.arch-tooth-detail, .arch-tooth-cross) {
+  stroke: var(--condition);
+}
+.arch-tooth.condition-extracted .arch-tooth-outline {
+  fill: transparent;
+  stroke-dasharray: 2 3;
+}
+.arch-tooth.condition-extracted .arch-tooth-cross {
+  stroke-width: 2;
+}
+.arch-tooth:hover .arch-tooth-outline {
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+.arch-tooth[aria-pressed="true"] .arch-tooth-outline {
+  stroke: var(--brand);
+  stroke-width: 2.4;
+  stroke-dasharray: 4 2.5;
+}
+.arch-tooth[aria-pressed="true"]:not([class*="condition-"]) .arch-tooth-outline {
+  fill: var(--brand-surface);
+}
+.tooth-arch .arch-tooth[aria-pressed="true"] > text {
+  fill: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.arch-tooth:focus-visible .arch-tooth-hit {
+  stroke: var(--brand);
+  stroke-width: 2;
+}
+.pcard-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+.pcard-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pcard-legend span {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--condition);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--condition) 36%, transparent);
+}
+.pcard-legend .condition-extracted {
+  border-style: dashed;
+  background: none;
+}
+
+/* Timeline */
+.pcard-timeline {
+  min-width: 0;
+  padding: 20px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--soft-surface);
+}
+.pcard-timeline header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  margin-bottom: 14px;
+}
+.pcard-timeline header h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+}
+.pcard-timeline header small {
+  color: var(--muted);
+}
+.pcard-tooth {
+  padding: 2px 10px;
+  border: 1.5px solid var(--brand);
+  border-radius: 6px;
+  color: var(--brand);
+  font-size: 13px;
+}
+.pcard-timeline ol {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 0 30px;
+  list-style: none;
+}
+.pcard-timeline ol::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 24px;
+  left: 6px;
+  width: 1.5px;
+  background: var(--line-strong);
+}
+.pcard-timeline li {
+  position: relative;
+}
+.pcard-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 32px;
+  left: -30px;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--soft-surface);
+  border-radius: 50%;
+  background: var(--muted);
+}
+.pcard-timeline article {
+  position: relative;
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.pcard-date {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.pcard-date strong {
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 600;
+}
+.pcard-entry {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pcard-entry dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding-right: 96px;
+}
+.pcard :is(.pcard-entry, .pcard-info, .pcard-balance) dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pcard-entry dd {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pcard-done {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #12784f;
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-theme="dark"] .pcard-done {
+  color: #6fd3a0;
+}
+.pcard-procedure {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--brand);
+  color: var(--ink);
+  font-size: 13px;
+}
+.pcard-note {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft-surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.pcard-note svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.pcard-entry footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pcard-entry footer span:first-child {
+  margin-right: auto;
+}
+.pcard-entry footer strong {
+  color: var(--ink);
+}
+.pcard-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 56px 16px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Other tabs */
+.pcard-info {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+  margin: 0;
+}
+.pcard-info > div {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.pcard-info dd {
+  margin: 4px 0 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.pcard-info dd.is-empty {
+  color: var(--muted);
+}
+.pcard :is(.pcard-visits, .pcard-note-list) {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pcard-visits li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.pcard-visit-main {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 3px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pcard-visit-main strong {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.pcard-balance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.pcard-balance > div {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--soft-surface);
+}
+.pcard-balance dd {
+  margin: 4px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.pcard-balance .is-due dd {
+  color: #b3261e;
+}
+.pcard-balance .is-clear dd {
+  color: #12784f;
+}
+html[data-theme="dark"] .pcard-balance .is-due dd {
+  color: #ff9b92;
+}
+html[data-theme="dark"] .pcard-balance .is-clear dd {
+  color: #6fd3a0;
+}
+.pcard-notes > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pcard-notes > form {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.pcard-notes > form label {
+  justify-self: start;
+  font-size: 13px;
+  font-weight: 500;
+}
+.pcard-notes > form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  resize: vertical;
+}
+.pcard-note-list li {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--soft-surface);
+}
+.pcard-note-list p {
+  margin: 0 0 6px;
+  white-space: pre-wrap;
+}
+.pcard-note-list small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pcard-transfer {
+  padding: 16px;
+  border: 1px solid var(--brand);
+  border-radius: 10px;
+}
+.pcard-transfer p {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pcard :is(button, a):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand) 55%, transparent);
+  outline-offset: 2px;
+}
+@media (max-width: 960px) {
+  .pcard-record {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pcard-timeline {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+@media (max-width: 767px) {
+  .erp-modal.erp-modal:has(.pcard) {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .erp-modal:has(.pcard) .modal-body {
+    padding: 16px;
+  }
+  .pcard-avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 19px;
+  }
+  .pcard-head {
+    gap: 14px;
+  }
+  .pcard-identity {
+    flex-basis: 200px;
+  }
+  .pcard-actions,
+  .pcard-actions > * {
+    flex: 1 1 auto;
+  }
+  .pcard-timeline {
+    padding: 16px;
+  }
+  .pcard-timeline ol {
+    padding-left: 0;
+  }
+  .pcard-timeline :is(ol, li)::before {
+    display: none;
+  }
+  .pcard-timeline article {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+  .pcard-date {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .pcard-entry dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-right: 0;
+  }
+  .pcard-info,
+  .pcard-balance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .erp-shell.erp-shell .pcard :is(.erp-primary, .erp-secondary, .pcard-segment button) {
+    min-height: 44px;
+  }
+}

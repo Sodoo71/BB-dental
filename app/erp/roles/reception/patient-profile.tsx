@@ -2,10 +2,13 @@
 import { serviceLabel } from "@/lib/booking-rules";
 import { useState } from "react";
 import Link from "next/link";
+import { AlertTriangle, CalendarPlus, CreditCard } from "lucide-react";
 import { Badge, Empty, Feedback, LoadingSkeleton, useResource, type Entity } from "../../ui";
 import { methodNames, money } from "@/lib/domain";
+import { canVisitSection, useUser } from "../../shell";
 import { Table } from "./reception-common";
 import { type Invoice } from "./reception-types";
+import { PatientHead, PatientTabs } from "../../shared/patient-parts";
 export function PatientProfile({
   id,
   version,
@@ -15,6 +18,7 @@ export function PatientProfile({
   version: number;
   onInvoice: (id: string) => void;
 }) {
+  const user = useUser();
   const patient = useResource<Entity>(`/api/erp/patients/${id}`, version);
   const invoices = useResource<{
     items: Invoice[];
@@ -26,7 +30,7 @@ export function PatientProfile({
     return <Feedback>{patient.error || invoices.error}</Feedback>;
   if (!patient.data || !invoices.data) return <LoadingSkeleton />;
   const p = patient.data;
-  const tabs = [
+  const tabs: [string, string][] = [
     ["basic", "Үндсэн мэдээлэл"],
     ["appointments", "Цаг захиалгын түүх"],
     ["payments", "Төлбөрийн түүх"],
@@ -34,34 +38,41 @@ export function PatientProfile({
     ["outstanding", "Төлөгдөөгүй төлбөр"],
   ];
   return (
-    <div className="reception-profile">
-      <h2>{p.name}</h2>
-      <p>
-        {p.phone} · ID: <span className="reception-id">{p.id}</span>
-      </p>
+    <div className="reception-profile pcard">
+      <PatientHead
+        name={p.name || ""}
+        meta={[p.phone, p.birthDate]}
+        note={
+          <>
+            <span>
+              ID: <span className="reception-id">{p.id}</span>
+            </span>
+          </>
+        }
+        actions={
+          <>
+            {canVisitSection(user, "payments") && (
+              <Link className="erp-secondary" href={`/erp/payments?patient=${p.id}`}>
+                <CreditCard size={16} aria-hidden="true" /> POS
+              </Link>
+            )}
+            {canVisitSection(user, "appointments") && (
+              <Link className="erp-primary" href={`/erp/appointments?new=repeat&patient=${p.id}`}>
+                <CalendarPlus size={16} aria-hidden="true" /> Цаг захиалах
+              </Link>
+            )}
+          </>
+        }
+      />
       {p.allergies && (
-        <p role="note" className="reception-alert">
-          Харшил: {p.allergies}
+        <p role="note" className="pcard-allergy">
+          <AlertTriangle size={16} aria-hidden="true" /> <strong>Харшил:</strong> {p.allergies}
         </p>
       )}
-      <nav
-        className="profile-sections"
-        aria-label="Өвчтөний мэдээллийн хэсгүүд"
-      >
-        {tabs.map(([key, label]) => (
-          <button
-            className="erp-secondary"
-            key={key}
-            aria-pressed={tab === key}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <section aria-label={tabs.find((t) => t[0] === tab)?.[1]}>
+      <PatientTabs value={tab} onChange={setTab} tabs={tabs} />
+      <section className="pcard-panel" aria-label={tabs.find((t) => t[0] === tab)?.[1]}>
         {tab === "basic" && (
-          <dl className="checkout-summary">
+          <dl className="pcard-info">
             {[
               ["Нэр", p.name],
               ["Утас", p.phone],
@@ -82,7 +93,7 @@ export function PatientProfile({
             ].map(([label, value]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{value || "Бүртгэлгүй"}</dd>
+                <dd className={value ? undefined : "is-empty"}>{value || "Бүртгэлгүй"}</dd>
               </div>
             ))}
           </dl>

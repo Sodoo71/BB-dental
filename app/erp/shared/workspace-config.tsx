@@ -202,8 +202,9 @@ export function fieldsFor(
     default: doctorId,
   };
   const service: Field = {
-    ...required("serviceId", "Үйлчилгээ", "select"),
+    ...required("serviceId", "Үйлчилгээ", "service"),
     options: option(options.services),
+    services: options.services,
   };
   const patient: Field = required("patientId", "Өвчтөн", "patient");
   const note: Field = { key: "note", label: "Тэмдэглэл", type: "textarea" };

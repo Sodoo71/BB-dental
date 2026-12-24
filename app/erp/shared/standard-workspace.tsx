@@ -12,6 +12,7 @@ import { doctorStatusTransitions } from "@/lib/appointment-rules";
 import ScheduleForm from "./schedule-form";
 import DoctorDetail from "../roles/admin/doctor-detail";
 import ServicesManager from "../roles/admin/services-manager";
+import InventoryManager from "../roles/admin/inventory-manager";
 import ServiceForm from "../roles/admin/service-form";
 import { api, Empty, EntityForm, Modal, type Entity } from "../ui";
 import { statusNames, today, dateSchema } from "@/lib/domain";
@@ -19,7 +20,9 @@ import { AppointmentFocus } from "./appointment-focus";
 import { AppointmentForm } from "./appointment-form";
 import { CalendarView } from "./calendar-view";
 import { DashboardView } from "./dashboard-view";
+import { ReportsView } from "./reports-view";
 import { PatientCard } from "./patient-card";
+import { greeting } from "@/lib/greeting";
 import { TreatmentFormModal } from "./treatment-form";
 import { titles, roleTitles, weekdayNames, fieldsFor, type Options, type Dashboard } from "./workspace-config";
 import { columns, cells } from "./workspace-table";
@@ -61,6 +64,10 @@ export function WorkspaceData({ module }: { module: string }) {
   const [optionsError, setOptionsError] = useState("");
   const [optionsLoading, setOptionsLoading] = useState(true);
   const request = useRef<AbortController | null>(null);
+  const hasContent = useRef(false);
+  useEffect(() => {
+    hasContent.current = items.length > 0 || data !== null;
+  }, [items.length, data]);
   const [loading, setLoading] = useState(true);
   const [validating, setValidating] = useState(false);
   const [version, setVersion] = useState(0);
@@ -191,15 +198,17 @@ export function WorkspaceData({ module }: { module: string }) {
     setLoading(true);
   }
   const load = useCallback(async () => {
-    // The admin dashboard loads its own data (AdminDashboard).
-    if (module === "dashboard" && user.role === "ADMIN") {
+    // The admin dashboard and inventory load their own data.
+    if ((module === "dashboard" && user.role === "ADMIN") || module === "inventory") {
       setLoading(false);
       return;
     }
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setLoading(!items.length && !data);
+    // Read through a ref: depending on `data` re-created `load` after every
+    // response and refetched forever (reports/finance/dashboard).
+    setLoading(!hasContent.current);
     setValidating(true);
     setError("");
     try {
@@ -233,7 +242,7 @@ export function WorkspaceData({ module }: { module: string }) {
         setValidating(false);
       }
     }
-  }, [module, params, items.length, data, user.role]);
+  }, [module, params, user.role]);
   useEffect(() => {
     const timer = setTimeout(() => {
       void load();
@@ -245,6 +254,8 @@ export function WorkspaceData({ module }: { module: string }) {
   }, [load, version]);
   // The admin service manager has its own toolbar (search, Excel, add).
   const servicesAdmin = module === "services" && user.role === "ADMIN";
+  // Inventory, like admin services, renders its own toolbar and dialogs.
+  const selfManaged = servicesAdmin || module === "inventory";
   // The admin dashboard has its own period chips and data; no list toolbar.
   const adminDash = module === "dashboard" && user.role === "ADMIN";
   const canCreate =
@@ -383,15 +394,15 @@ export function WorkspaceData({ module }: { module: string }) {
             BB DENTAL ·{" "}
             {module === "dashboard" ? "ЕРӨНХИЙ ТОЙМ" : "АЖЛЫН ОРЧИН"}
           </p>
-          <h1>{title.title}</h1>
+          <h1>{adminDash ? greeting(user.name) : title.title}</h1>
           <p>
             {adminDash
-              ? `Сайн байна уу, ${user.name} · ${today().slice(0, 4)} оны ${Number(today().slice(5, 7))}-р сарын ${Number(today().slice(8))}, ${weekdayNames[new Date(`${today()}T12:00Z`).getUTCDay()]}`
+              ? `${today().slice(0, 4)} оны ${Number(today().slice(5, 7))}-р сарын ${Number(today().slice(8))}, ${weekdayNames[new Date(`${today()}T12:00Z`).getUTCDay()]}`
               : title.subtitle}
           </p>
         </div>
         <div className="workspace-heading-actions">
-          {!servicesAdmin && !adminDash && (
+          {!selfManaged && !adminDash && (
             <button
               className="erp-icon-button"
               aria-label="Шинэчлэх"
@@ -402,7 +413,7 @@ export function WorkspaceData({ module }: { module: string }) {
           )}
           {module === "reports"
             ? exports
-            : canCreate && !servicesAdmin && (
+            : canCreate && !selfManaged && (
                 <button
                   className="erp-primary"
                   disabled={optionsLoading || !!optionsError}
@@ -438,7 +449,7 @@ export function WorkspaceData({ module }: { module: string }) {
           </Link>
         </div>
       )}
-      {!servicesAdmin && !adminDash && (
+      {!selfManaged && !adminDash && (
       <div className="workspace-toolbar">
         {[
           "appointments",
@@ -631,11 +642,18 @@ export function WorkspaceData({ module }: { module: string }) {
           module === "reports" ||
           module === "finance") &&
         data ? (
+        module === "reports" && user.role === "ADMIN" ? (
+          <ReportsView
+            data={data}
+            serviceName={options.services.find((s) => s.id === reportService)?.name}
+          />
+        ) : (
         <DashboardView
           data={data}
           admin={user.role === "ADMIN"}
           reports={module === "reports" || module === "finance"}
         />
+        )
       ) : !error && module === "calendar" && calendarDisplay === "calendar" ? (
         <CalendarView
           items={items}
@@ -649,7 +667,13 @@ export function WorkspaceData({ module }: { module: string }) {
             })
           }
         />
-      ) : module === "dashboard" && user.role === "ADMIN" ? null : module === "services" && user.role === "ADMIN" ? (
+      ) : module === "dashboard" && user.role === "ADMIN" ? null : module === "inventory" ? (
+        <InventoryManager
+          version={version}
+          canManage={user.role === "ADMIN"}
+          onChanged={setToast}
+        />
+      ) : module === "services" && user.role === "ADMIN" ? (
         <ServicesManager
           version={version}
           onEdit={(item) => setForm({ resource: "services", item })}

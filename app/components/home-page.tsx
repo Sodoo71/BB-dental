@@ -7,6 +7,7 @@ import CategoryCards from "./home/category-cards";
 import DoctorStrip from "./home/doctor-strip";
 import PublicClinic from "./public-clinic";
 import { ClinicLogo } from "./clinic-branding";
+import { STAFF_LOGIN_LABEL } from "./site-copy";
 import { useResource, type Entity } from "../erp/ui";
 import type { CategoryRow } from "@/lib/service-categories";
 import "./home/home-mobile.css";
@@ -82,12 +83,12 @@ export default function HomePage() {
               </a>
             ))}
             <a href="/login" className="mobile-staff-link">
-              Ажилтны нэвтрэх
+              {STAFF_LOGIN_LABEL}
             </a>
           </nav>
           <div className="header-actions">
             <a className="staff-access" href="/login">
-              Ажилтны нэвтрэх
+              {STAFF_LOGIN_LABEL}
             </a>
             <a href={tel} className="phone-link header-phone-btn">
               <Phone size={18} aria-hidden="true" />

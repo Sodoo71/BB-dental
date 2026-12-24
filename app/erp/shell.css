@@ -1,0 +1,854 @@
+/* Staff workspace chrome.
+   .shell-pill — admin and reception: pill top bar + icon rail.
+   .shell-side — doctor: light labelled sidebar.
+   Palettes live here as token overrides; every page inherits them. */
+.erp-shell.shell-pill {
+  --font-heading: var(--font-body);
+  --background: #f4f4f3;
+  --surface: #fff;
+  --soft-surface: #f4f4f2;
+  --ink: #1d1c1a;
+  --muted: #686661;
+  --line: #e8e7e3;
+  --line-strong: #d3d1cb;
+  --brand: #1f1e1b;
+  --brand-surface: #fbeee8;
+  --erp-accent: #c2461c;
+  --erp-heading: #1d1c1a;
+  --ws-button: #1f1e1b;
+  --ws-button-hover: #3a3833;
+  --ws-on: #1f1e1b;
+  --ws-on-text: #fff;
+  --ws-good: #18794a;
+  --ws-bad: #b3261e;
+}
+.erp-shell.shell-side {
+  --font-heading: var(--font-body);
+  --background: #fff;
+  --surface: #fff;
+  --soft-surface: #f6f8fc;
+  --ink: #202b45;
+  --muted: #5f6b85;
+  --line: #e4e9f2;
+  --line-strong: #cdd5e4;
+  --brand: #4153d8;
+  --brand-surface: #e9edfc;
+  --erp-accent: #4153d8;
+  --erp-heading: #202b45;
+  --ws-button: #4153d8;
+  --ws-button-hover: #3242b8;
+}
+html[data-theme="dark"] .erp-shell.shell-pill {
+  --background: #131312;
+  --surface: #1d1c1a;
+  --soft-surface: #282724;
+  --ink: #f3f1ec;
+  --muted: #aba79e;
+  --line: #34322e;
+  --line-strong: #4b4842;
+  --brand: #f3f1ec;
+  --brand-surface: #3a241b;
+  --erp-accent: #c2461c;
+  --erp-heading: #f3f1ec;
+  --erp-text: #f3f1ec;
+  --erp-muted: #aba79e;
+  --erp-border: #34322e;
+  --ws-button: #c2461c;
+  --ws-button-hover: #a93b15;
+  --ws-on: #f3f1ec;
+  --ws-on-text: #1d1c1a;
+  --ws-good: #6fd3a0;
+  --ws-bad: #ff9b92;
+}
+html[data-theme="dark"] .erp-shell.shell-side {
+  --background: #10131c;
+  --surface: #181c28;
+  --soft-surface: #212636;
+  --ink: #eef1fa;
+  --muted: #a3adc4;
+  --line: #2c3346;
+  --line-strong: #434c66;
+  --brand: #a9b5ff;
+  --brand-surface: #262e54;
+  --erp-accent: #5b6cf0;
+  --erp-heading: #eef1fa;
+  --erp-text: #eef1fa;
+  --erp-muted: #a3adc4;
+  --erp-border: #2c3346;
+  --ws-button: #4a5be0;
+  --ws-button-hover: #3f4fcb;
+}
+.erp-shell.erp-shell {
+  color: var(--ink);
+  background: var(--background);
+}
+.erp-shell.erp-shell .erp-main {
+  background: var(--background);
+}
+html[data-theme="dark"] .erp-shell.erp-shell.erp-shell :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  border-color: var(--line-strong);
+  background: var(--soft-surface);
+  color: var(--ink);
+}
+.erp-shell.erp-shell .erp-primary {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--ws-button);
+  box-shadow: none;
+  color: #fff;
+}
+.erp-shell.erp-shell .erp-primary:hover:not(:disabled) {
+  background: var(--ws-button-hover);
+}
+.erp-shell.erp-shell .erp-secondary {
+  border-color: var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.erp-shell.erp-shell .erp-secondary:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--soft-surface);
+}
+.erp-shell.shell-side :is(.erp-primary, .erp-secondary) {
+  border-radius: 8px;
+}
+.erp-shell.shell-pill .chip-row button[aria-pressed="true"] {
+  border-color: var(--ws-on);
+  background: var(--ws-on);
+  color: var(--ws-on-text);
+}
+.erp-shell .erp-kicker {
+  display: none;
+}
+.erp-shell.erp-shell :is(.reception-workspace, .reception-profile, .reception-link) {
+  --reception-accent: var(--erp-accent);
+}
+.erp-shell.erp-shell .erp-badge {
+  font-size: 12px;
+}
+.erp-shell.erp-shell .workspace-heading p {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ---------- Popovers ---------- */
+.erp-popover-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  gap: 10px;
+  width: 312px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 18px 44px rgb(20 18 12 / 0.16);
+  color: var(--ink);
+  font-size: 13px;
+}
+.erp-popover-panel p {
+  margin: 0;
+  color: var(--muted);
+}
+.erp-shell :is(.sidebar-mode-switch, .erp-popover-panel .sheet-segmented) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--soft-surface);
+}
+.erp-shell :is(.sidebar-mode-switch, .erp-popover-panel .sheet-segmented) button {
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.erp-shell :is(.sidebar-mode-switch, .erp-popover-panel .sheet-segmented) button[aria-checked="true"] {
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(20 18 12 / 0.14);
+  color: var(--ink);
+}
+
+/* ---------- Top bar ---------- */
+.erp-shell.erp-shell .erp-topbar {
+  position: sticky;
+  z-index: 35;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 76px;
+  min-height: 0;
+  padding: 0 24px;
+  border: 0;
+  background: color-mix(in srgb, var(--background) 90%, transparent);
+  backdrop-filter: blur(14px);
+}
+.erp-shell.shell-side .erp-topbar {
+  border-bottom: 1px solid var(--line);
+}
+.erp-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.erp-shell .erp-tools :is(a, button) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 0;
+  height: 40px;
+  min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.erp-shell .erp-tools :is(a, button):hover {
+  background: var(--soft-surface);
+}
+.erp-tool-popover {
+  position: relative;
+}
+.erp-shell .erp-tool-popover .erp-popover-panel button {
+  width: auto;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.erp-tool-dot {
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--erp-accent);
+}
+.erp-shell.erp-shell .erp-user {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 5px 6px;
+  border: 0;
+}
+.erp-shell .erp-user .profile-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+}
+.erp-shell.erp-shell .user-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand-surface);
+  color: var(--erp-accent);
+  font-weight: 700;
+}
+html[data-theme="dark"] .erp-shell.erp-shell .user-avatar {
+  color: var(--ink);
+}
+.erp-shell .erp-user-copy {
+  display: grid;
+  min-width: 0;
+  max-width: 150px;
+  line-height: 1.3;
+}
+.erp-shell .erp-user-copy :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.erp-shell .erp-user-copy strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.erp-shell .erp-user-copy small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.erp-shell .erp-user-toggle {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+.erp-shell .erp-user-toggle:hover {
+  background: var(--soft-surface);
+}
+
+/* ---------- Pill shell ---------- */
+.shell-pill .erp-topbar :is(.erp-brand, .erp-pills, .erp-tools, .erp-user) {
+  border-radius: 999px;
+  background: var(--surface);
+}
+.erp-shell.shell-pill .erp-topbar .erp-brand {
+  gap: 10px;
+  min-height: 48px;
+  margin: 0;
+  padding: 5px 18px 5px 6px;
+  border: 0;
+}
+.erp-shell.shell-pill .erp-brand img {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  box-shadow: none;
+}
+.erp-shell.shell-pill .erp-brand-copy {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.erp-shell.shell-pill .erp-brand-copy small {
+  display: none;
+}
+.erp-pills {
+  display: flex;
+  gap: 2px;
+  padding: 5px;
+}
+.erp-pills a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 17px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.erp-pills a:hover {
+  background: var(--soft-surface);
+  color: var(--ink);
+}
+.erp-pills a[aria-current="page"] {
+  background: var(--ws-on);
+  color: var(--ws-on-text);
+}
+.erp-pills a > span {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #c2461c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.shell-pill .erp-tools {
+  padding: 4px;
+}
+.shell-pill .erp-global-search :is(span, kbd) {
+  display: none;
+}
+@media (min-width: 768px) {
+  .erp-shell.shell-pill .erp-main {
+    width: calc(100% - 84px);
+    margin-left: 84px;
+  }
+  .erp-shell.shell-pill .erp-topbar {
+    margin-left: -84px;
+    padding-left: 16px;
+  }
+  .erp-shell.shell-pill .erp-content {
+    max-width: 1600px;
+    padding: 12px 24px 48px 8px;
+  }
+  .erp-shell.shell-pill .erp-sidebar {
+    top: 184px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 36;
+    width: 56px !important;
+    min-width: 0;
+    height: auto;
+    padding: 6px;
+    border: 0;
+    border-radius: 28px;
+    background: var(--surface);
+    box-shadow: none;
+    transition: width 160ms ease;
+  }
+  .erp-shell:is(.shell-pill, .shell-side) .erp-sidebar {
+    visibility: visible;
+    transform: none;
+  }
+  html[data-theme="dark"] .erp-shell.shell-pill .erp-sidebar {
+    background: var(--surface);
+  }
+  .erp-shell.shell-pill .erp-sidebar:is(:hover, :focus-within) {
+    width: 264px !important;
+    box-shadow: 0 18px 44px rgb(20 18 12 / 0.16);
+  }
+  .erp-shell.shell-pill .erp-sidebar nav {
+    padding: 0;
+    scrollbar-width: none;
+  }
+  .erp-shell.shell-pill .nav-group.nav-group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .erp-shell.shell-pill .nav-group + .nav-group {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+  .erp-shell.shell-pill .nav-section,
+  .erp-shell.shell-pill .sidebar-bottom :is(.sidebar-status, .sidebar-site-link),
+  .erp-shell.shell-pill .nav-active-dot {
+    display: none !important;
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a,
+  .erp-shell.shell-pill .sidebar-logout {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 14px;
+    width: 100%;
+    height: 38px;
+    min-height: 38px;
+    margin: 1px 0;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a > svg,
+  .erp-shell.shell-pill .sidebar-logout svg {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+    filter: none;
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a:hover,
+  .erp-shell.shell-pill .sidebar-logout:hover {
+    background: var(--soft-surface);
+    color: var(--ink);
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a[aria-current="page"] {
+    background: var(--ws-on);
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a[aria-current="page"] :is(svg, .nav-label),
+  .erp-shell.shell-pill #erp-navigation .nav-group > a[aria-current="page"] > svg {
+    color: var(--ws-on-text);
+  }
+  .erp-shell.shell-pill #erp-navigation .nav-group > a .nav-label {
+    font-weight: 500;
+    overflow-wrap: normal;
+  }
+  .erp-shell.shell-pill .erp-sidebar .nav-item-copy {
+    display: block !important;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .erp-shell.shell-pill .erp-sidebar:is(:hover, :focus-within) .nav-item-copy {
+    opacity: 1;
+  }
+  .erp-shell.shell-pill .erp-sidebar .sidebar-badge {
+    position: absolute;
+    top: 3px;
+    right: auto;
+    left: 21px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 999px;
+    background: #c2461c;
+    color: #fff;
+    font-size: 10px;
+  }
+  .erp-shell.shell-pill .sidebar-bottom {
+    padding: 6px 0 0;
+    border-color: var(--line);
+  }
+  /* The light/dark switch sits above the rail. */
+  body:has(.shell-pill) .theme-switcher {
+    top: 92px;
+    right: auto;
+    bottom: auto;
+    left: 16px;
+    z-index: 34;
+    flex-direction: column;
+    gap: 0;
+    padding: 4px 10px;
+    border: 0;
+    box-shadow: none;
+  }
+  body:has(.shell-pill) .theme-switcher {
+    background: #fff;
+    color: #686661;
+  }
+  html[data-theme="dark"] body:has(.shell-pill) .theme-switcher {
+    background: #1d1c1a;
+    color: #aba79e;
+  }
+  body:has(.shell-pill) .theme-switcher button {
+    width: 36px;
+    height: 36px;
+    min-height: 0;
+  }
+  body:has(.shell-pill) .theme-switcher button[aria-pressed="true"] {
+    background: #ecebe7;
+    color: #1d1c1a;
+  }
+  /* «Төхөөрөмж» stays available in the user menu. */
+  body:has(.shell-pill) .theme-switcher button:nth-child(3),
+  body:has(.shell-side) .theme-switcher {
+    display: none;
+  }
+}
+@media (min-width: 768px) and (max-width: 1239px) {
+  .erp-pills {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .erp-shell.erp-shell .erp-topbar {
+    height: 64px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .erp-pills,
+  .erp-shell .erp-user-copy,
+  .shell-pill .erp-tools > a {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .erp-shell.shell-pill .erp-topbar .erp-brand {
+    padding-right: 6px;
+  }
+  .erp-shell.shell-pill .erp-brand-copy {
+    display: none;
+  }
+}
+
+/* ---------- Doctor shell ---------- */
+.shell-side .erp-tools {
+  flex: 1;
+  justify-content: flex-end;
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .erp-shell.shell-side .erp-global-search {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    width: min(340px, 40vw);
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--soft-surface);
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .erp-shell.shell-side .erp-global-search span {
+    flex: 1;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 767px) {
+  .shell-side .erp-global-search :is(span, kbd),
+  .shell-side .erp-breadcrumb svg {
+    display: none;
+  }
+  .erp-shell.shell-side .erp-breadcrumb {
+    display: block;
+    overflow: hidden;
+    font-size: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .erp-shell.shell-side .erp-breadcrumb span {
+    font-size: 16px;
+  }
+}
+.erp-shell.shell-side .erp-tools .erp-tool-add {
+  background: var(--ws-button);
+  color: #fff;
+}
+.erp-shell.shell-side .erp-tools .erp-tool-add:hover {
+  background: var(--ws-button-hover);
+}
+.erp-shell.shell-side .erp-breadcrumb {
+  color: var(--muted);
+  font-size: 14px;
+}
+.erp-shell.shell-side .erp-breadcrumb span {
+  color: var(--erp-accent);
+  font-weight: 600;
+}
+html[data-theme="dark"] .erp-shell.shell-side .erp-breadcrumb span {
+  color: var(--brand);
+}
+.erp-shell.shell-side .erp-sidebar {
+  border-right: 1px solid var(--line);
+  background: var(--soft-surface);
+  box-shadow: none;
+  color: var(--ink);
+}
+html[data-theme="dark"] .erp-shell.shell-side .erp-sidebar {
+  background: #141824;
+}
+.erp-shell.shell-side .erp-brand {
+  border: 0;
+}
+.erp-shell.shell-side .erp-brand img {
+  box-shadow: none;
+}
+.erp-shell.shell-side .erp-brand-copy {
+  color: var(--ink);
+}
+.erp-shell.shell-side .erp-brand-copy small {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.shell-side :is(.sidebar-role-card, .sidebar-intercom) {
+  border-color: var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.shell-side .sidebar-intercom:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.shell-side :is(.sidebar-role-icon, .sidebar-intercom-icon) {
+  border: 0;
+  border-radius: 8px;
+  background: var(--brand-surface);
+  color: var(--brand);
+}
+.shell-side :is(.sidebar-role-copy, .sidebar-intercom-copy) strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+.shell-side :is(.sidebar-role-copy > span, .sidebar-intercom-copy small) {
+  color: var(--muted);
+  font-size: 12px;
+}
+.shell-side .sidebar-role-code {
+  display: none;
+}
+.shell-side .sidebar-intercom-panel {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.shell-side .sidebar-intercom-panel :is(strong, button) {
+  color: var(--brand);
+  font-size: 12px;
+}
+.erp-shell.shell-side .nav-section {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.erp-shell.shell-side #erp-navigation .nav-group > a {
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.erp-shell.shell-side #erp-navigation .nav-group > a > svg {
+  color: var(--muted);
+  filter: none;
+}
+.erp-shell.shell-side #erp-navigation .nav-group > a:hover {
+  background: color-mix(in srgb, var(--brand-surface) 55%, transparent);
+  color: var(--ink);
+}
+.erp-shell.shell-side #erp-navigation .nav-group > a[aria-current="page"] {
+  background: var(--brand-surface);
+}
+.erp-shell.shell-side #erp-navigation .nav-group > a[aria-current="page"] :is(svg, .nav-label),
+.erp-shell.shell-side #erp-navigation .nav-group > a[aria-current="page"] > svg {
+  color: var(--brand);
+  font-weight: 600;
+}
+.erp-shell.shell-side .nav-active-dot {
+  display: none;
+}
+.shell-side .sidebar-badge,
+.erp-shell.shell-side #erp-navigation .sidebar-badge {
+  border: 0;
+  background: #4153d8;
+  color: #fff;
+}
+.erp-shell.shell-side .sidebar-bottom {
+  border-color: var(--line);
+  color: var(--ink);
+}
+.shell-side :is(.sidebar-status-line, .sidebar-shift, .sidebar-shift svg),
+.erp-shell.shell-side .sidebar-site-link {
+  color: var(--muted);
+  font-size: 12px;
+}
+.erp-shell.shell-side .sidebar-site-link:hover {
+  color: var(--ink);
+}
+.erp-shell.shell-side .sidebar-logout {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  text-align: left;
+}
+.erp-shell.shell-side .sidebar-logout:hover {
+  background: var(--brand-surface);
+}
+.erp-shell .sidebar-logout-error {
+  color: #b3261e;
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  .erp-shell.shell-side .erp-sidebar .sidebar-logout {
+    justify-content: center;
+  }
+  .erp-shell.shell-side .erp-main {
+    width: calc(100% - 84px);
+    margin-left: 84px;
+  }
+}
+:is(.erp-shell .erp-tools, .erp-pills, .erp-user, .erp-popover-panel) :is(a, button):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--erp-accent) 60%, transparent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .erp-shell.shell-pill .erp-sidebar,
+  .erp-shell.shell-pill .erp-sidebar .nav-item-copy {
+    transition: none;
+  }
+}
+
+/* ---------- Shared page parts that carried their own colours ---------- */
+.shell-pill ~ .bottom-tab-bar {
+  --erp-accent: #c2461c;
+}
+.shell-side ~ .bottom-tab-bar {
+  --erp-accent: #4153d8;
+}
+html[data-theme="dark"] .shell-pill ~ .bottom-tab-bar {
+  --erp-accent: #ff9d78;
+}
+html[data-theme="dark"] .shell-side ~ .bottom-tab-bar {
+  --erp-accent: #a9b5ff;
+}
+.erp-shell.erp-shell .pos-nav-tabs {
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+}
+.erp-shell.erp-shell .pos-tab-item {
+  border-radius: 999px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.erp-shell.erp-shell .pos-tab-item:hover {
+  background: var(--soft-surface);
+  color: var(--ink);
+}
+.erp-shell.erp-shell .pos-tab-item.is-active {
+  background: var(--ws-on, var(--ws-button));
+  box-shadow: none;
+  color: var(--ws-on-text, #fff);
+}
+.erp-shell.erp-shell .erp-table-wrap th {
+  background: var(--soft-surface);
+  color: var(--muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.erp-shell.erp-shell .erp-table-wrap tr:hover td {
+  background: color-mix(in srgb, var(--soft-surface) 60%, transparent);
+}
+.erp-shell.shell-pill .settings-navigation button.selected,
+.erp-shell.shell-pill .settings-navigation button.selected svg {
+  border-color: transparent;
+  background: var(--ws-on);
+  color: var(--ws-on-text);
+}
+html .erp-shell.shell-pill .team-overview {
+  border: 0;
+  background: var(--surface);
+}
+html .erp-shell.shell-pill .employee-tab.selected {
+  border-color: var(--erp-accent);
+  background: transparent;
+  color: var(--ink);
+}
+html[data-theme="dark"] .erp-shell .pos-unbilled,
+html[data-theme="dark"] .erp-shell .pos-unbilled button {
+  border-color: var(--line-strong);
+  background: var(--soft-surface);
+  color: var(--ink);
+}
+html[data-theme="dark"] .erp-shell .pos-unbilled :is(h3, strong) {
+  color: var(--ink);
+}
+html[data-theme="dark"] .erp-shell .pos-unbilled span {
+  color: #ff9d78;
+}
