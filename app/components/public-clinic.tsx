@@ -91,7 +91,7 @@ export default function PublicClinic({ embedded = false }: { embedded?: boolean 
     const cleanPhone = normalizePhone(phone);
     if (!reason) return setSubmitError("Юу үзүүлэхээ сонгоно уу.");
     if (name.trim().length < 2) return setSubmitError("Нэрээ оруулна уу.");
-    if (!/^[6-9]\d{7}$/.test(cleanPhone))
+    if (!/^[5-9]\d{7}$/.test(cleanPhone))
       return setSubmitError("Утасны дугаараа 8 оронтойгоор зөв оруулна уу (жишээ: 99112233).");
     if (!timeStillOpen) {
       setStep(2);

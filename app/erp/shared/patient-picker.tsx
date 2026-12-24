@@ -5,7 +5,7 @@ import { normalizePhone } from "@/lib/domain";
 import { api, useResource, type Entity } from "../ui";
 import "./patient-picker.css";
 
-const PHONE = /^[6-9]\d{7}$/;
+const PHONE = /^[5-9]\d{7}$/;
 
 /**
  * One field to find a patient: type a name or phone, tap the result. The

@@ -25,7 +25,7 @@ export const normalizePhone = (phone: string) =>
 export const phoneSchema = z
   .string()
   .transform(normalizePhone)
-  .pipe(z.string().regex(/^[6-9]\d{7}$/, "8 оронтой зөв утас оруулна уу."));
+  .pipe(z.string().regex(/^[5-9]\d{7}$/, "8 оронтой зөв утас оруулна уу."));
 export const dateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

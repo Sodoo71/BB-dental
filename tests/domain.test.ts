@@ -14,9 +14,18 @@ import {
   treatmentSchema,
 } from "../lib/validation";
 const id = "11111111-1111-4111-8111-111111111111";
+/** Unit tests use env settings only; CI sets a placeholder DATABASE_URL with no server behind it. */
+function withoutDatabase() {
+  const url = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  return () => {
+    if (url !== undefined) process.env.DATABASE_URL = url;
+  };
+}
 test("Mongolian phone normalization and invalid numbers", () => {
   assert.equal(normalizePhone("+976 9911-2233"), "99112233");
   assert.equal(phoneSchema.parse("+976 9911-2233"), "99112233");
+  assert.equal(phoneSchema.parse("55180555"), "55180555");
   assert.equal(phoneSchema.safeParse("12345678").success, false);
 });
 test("overlaps include containment and exclude adjacent slots", () => {
@@ -120,6 +129,7 @@ test("registration requires matching eight-character passwords, email and numeri
 
 test("Telegram delivery targets the registered chat and reports API rejection", async () => {
   const { notifyDoctor } = await import("../lib/booking");
+  const restoreDatabase = withoutDatabase();
   const token = process.env.TELEGRAM_BOT_TOKEN;
   process.env.TELEGRAM_BOT_TOKEN = "qa-test-token";
   try {
@@ -151,6 +161,7 @@ test("Telegram delivery targets the registered chat and reports API rejection", 
       "FAILED",
     );
   } finally {
+    restoreDatabase();
     if (token === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
     else process.env.TELEGRAM_BOT_TOKEN = token;
   }
@@ -159,6 +170,7 @@ test("Telegram delivery targets the registered chat and reports API rejection", 
 test("Telegram recovery links use the saved private chat and validate APP_URL", async () => {
   const { sendTelegramReset, resetLink } =
     await import("../lib/reset-delivery");
+  const restoreDatabase = withoutDatabase();
   const oldToken = process.env.TELEGRAM_BOT_TOKEN,
     oldUrl = process.env.APP_URL;
   process.env.TELEGRAM_BOT_TOKEN = "qa-test-token";
@@ -184,6 +196,7 @@ test("Telegram recovery links use the saved private chat and validate APP_URL", 
     process.env.APP_URL = "file:///private/tmp";
     assert.throws(() => resetLink("abc"));
   } finally {
+    restoreDatabase();
     if (oldToken === undefined) delete process.env.TELEGRAM_BOT_TOKEN;
     else process.env.TELEGRAM_BOT_TOKEN = oldToken;
     if (oldUrl === undefined) delete process.env.APP_URL;

@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   imageFormat,
   isCloudinaryImage,
@@ -130,5 +132,5 @@ test("branded PDF embeds the logo/font and paginates long Mongolian content", as
     bytes.includes(Buffer.from("2026-11-13 09:30", "utf16le").swap16()),
   );
   assert.ok((raw.match(/\/Type \/Page\b/g) || []).length >= 3);
-  await writeFile("/private/tmp/bb-dental-pdf-preview.pdf", bytes);
+  await writeFile(join(tmpdir(), "bb-dental-pdf-preview.pdf"), bytes);
 });
